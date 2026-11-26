@@ -1,0 +1,31 @@
+<section>
+  <h2>Consultar asignación de un activo</h2>
+
+  <form [formGroup]="form" (ngSubmit)="buscar()">
+    <label for="codigo">Código del activo:</label>
+
+    <input
+      id="codigo"
+      type="text"
+      formControlName="codigo"
+      maxlength="15"
+      placeholder="Ej.: PROY-001"
+    />
+
+    <button type="submit" [disabled]="buscando()">
+      {{ buscando() ? 'Buscando...' : 'Buscar' }}
+    </button>
+  </form>
+
+  @if (error(); as mensaje) {
+    <p role="alert">{{ mensaje }}</p>
+  }
+
+  @if (asignacion(); as datos) {
+    <h3>Asignación encontrada</h3>
+    <p><strong>Código:</strong> {{ datos.codigo }}</p>
+    <p><strong>Descripción:</strong> {{ datos.descripcion }}</p>
+    <p><strong>Oficina:</strong> {{ datos.oficina }}</p>
+    <p><strong>Responsable:</strong> {{ datos.responsable }}</p>
+  }
+</section>

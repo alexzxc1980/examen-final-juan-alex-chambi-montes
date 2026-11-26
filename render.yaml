@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: examen-final-juan-alex-chambi-montes
+    runtime: docker
+    repo: https://github.com/alexzxc1980/examen-final-juan-alex-chambi-montes
+    branch: main
+    region: ohio
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeployTrigger: commit
+    healthCheckPath: /api/activos/PROY-001/asignacion
+    envVars:
+      - key: SERVER_PORT
+        value: "10000"
+      - key: JAVA_TOOL_OPTIONS
+        value: -XX:MaxRAMPercentage=60.0
+      - key: DB_URL
+        value: jdbc:postgresql://dpg-dc2gl997lnhs73ee04j0-a:5432/aux_prac_4_juan_chambi_db?sslmode=require
+      - key: DB_USERNAME
+        fromDatabase:
+          name: aux-prac-4-juan-chambi-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: aux-prac-4-juan-chambi-db
+          property: password
