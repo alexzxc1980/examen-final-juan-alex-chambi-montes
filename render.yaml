@@ -9,7 +9,7 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     autoDeployTrigger: commit
-    healthCheckPath: /api/activos/PROY-001/asignacion
+    healthCheckPath: /api/activos
     envVars:
       - key: SERVER_PORT
         value: "10000"

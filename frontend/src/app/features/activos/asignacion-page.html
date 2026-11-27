@@ -1,31 +1,71 @@
 <section>
-  <h2>Consultar asignación de un activo</h2>
-
-  <form [formGroup]="form" (ngSubmit)="buscar()">
-    <label for="codigo">Código del activo:</label>
-
-    <input
-      id="codigo"
-      type="text"
-      formControlName="codigo"
-      maxlength="15"
-      placeholder="Ej.: PROY-001"
-    />
-
-    <button type="submit" [disabled]="buscando()">
-      {{ buscando() ? 'Buscando...' : 'Buscar' }}
-    </button>
-  </form>
-
-  @if (error(); as mensaje) {
-    <p role="alert">{{ mensaje }}</p>
-  }
-
-  @if (asignacion(); as datos) {
-    <h3>Asignación encontrada</h3>
-    <p><strong>Código:</strong> {{ datos.codigo }}</p>
-    <p><strong>Descripción:</strong> {{ datos.descripcion }}</p>
-    <p><strong>Oficina:</strong> {{ datos.oficina }}</p>
-    <p><strong>Responsable:</strong> {{ datos.responsable }}</p>
+  <header><div><h2>Activos fijos</h2><p>Consulta y administra los activos de tu unidad.</p></div>
+    @if (modo() === 'ver') { <button type="button" (click)="nuevo()" [disabled]="ocupado() || !grupos().length">+ Nuevo activo</button> }
+  </header>
+  @if (error()) { <p role="alert">{{ error() }}</p> }
+  @if (mensaje()) { <p class="exito" role="status">{{ mensaje() }}</p> }
+  @if (modo() === 'ver') {
+    <form class="busqueda" (submit)="$event.preventDefault(); buscar()">
+      <label for="buscar-codigo">Código del activo</label>
+      <div><input id="buscar-codigo" [formControl]="codigo" placeholder="Ej.: PROY-001" maxlength="15" />
+        <button type="submit" [disabled]="ocupado()">Buscar</button>
+        <button type="button" class="secundario" (click)="actualizar()" [disabled]="ocupado()">Actualizar lista</button></div>
+    </form>
+    <div class="tabla"><table><caption>Activos registrados ({{ activos().length }})</caption>
+      <thead><tr><th>Código</th><th>Descripción</th><th>Oficina</th><th>Responsable</th><th>Estado</th><th></th></tr></thead>
+      <tbody>@for (a of activos(); track a.codigo) {
+        <tr [class.seleccionado]="seleccionado()?.codigo === a.codigo"><td>{{ a.codigo }}</td><td>{{ a.descripcion }}</td>
+          <td>{{ a.oficina }}</td><td>{{ a.responsable }}</td><td>{{ a.estadoRegistro }}</td>
+          <td><button type="button" class="secundario" (click)="ver(a)" [disabled]="ocupado()" [attr.aria-label]="'Ver ' + a.codigo">Ver</button></td></tr>
+      } @empty { <tr><td colspan="6">No hay activos registrados.</td></tr> }</tbody>
+    </table></div>
+    @if (seleccionado(); as a) {
+      <article>
+        <div class="titulo-ficha"><h3>{{ a.codigo }} · {{ a.descripcion }}</h3><span class="estado">{{ a.estadoRegistro }}</span></div>
+        <dl><div><dt>Oficina</dt><dd>{{ a.oficina }}</dd></div><div><dt>Responsable</dt><dd>{{ a.responsable }}</dd></div>
+          <div><dt>Cargo</dt><dd>{{ a.cargo }}</dd></div><div><dt>Fecha de incorporación</dt><dd>{{ a.fechaIncorporacion }}</dd></div>
+          <div><dt>Costo inicial (Bs)</dt><dd>{{ a.costoInicial }}</dd></div><div><dt>Estado del activo</dt><dd>{{ a.estadoActivo }}</dd></div>
+          <div><dt>Grupo contable</dt><dd>{{ a.grupo }}</dd></div><div><dt>Auxiliar</dt><dd>{{ a.auxiliar }}</dd></div></dl>
+        <details><summary>Ver otros datos registrados</summary><dl>
+          <div><dt>Código adicional</dt><dd>{{ a.codigoAdicional || '-' }}</dd></div><div><dt>Vida útil (años)</dt><dd>{{ a.vidaUtil }}</dd></div>
+          <div><dt>Depreciación inicial (Bs)</dt><dd>{{ a.depreciacionInicial }}</dd></div><div><dt>Depreciar / actualizar</dt><dd>{{ a.depreciar ? 'Sí' : 'No' }} / {{ a.actualizar ? 'Sí' : 'No' }}</dd></div>
+          <div><dt>RUBE</dt><dd>{{ a.rube || '-' }}</dd></div><div><dt>Organismo financiador</dt><dd>{{ a.organismoFinanciador || '-' }}</dd></div>
+          <div><dt>Número de convenio</dt><dd>{{ a.numeroConvenio || '-' }}</dd></div><div><dt>Entidad / unidad</dt><dd>{{ a.entidad }} / {{ a.unidad }}</dd></div>
+          <div class="ancho"><dt>Observaciones</dt><dd>{{ a.observaciones || '-' }}</dd></div>
+        </dl></details>
+        <div class="acciones"><button type="button" (click)="modificar()" [disabled]="ocupado() || a.estadoRegistro !== 'ELABORADO'">Modificar</button>
+          <button type="button" class="peligro" (click)="confirmarBorrado.set(true)" [disabled]="ocupado() || a.estadoRegistro !== 'ELABORADO'">Eliminar</button></div>
+        @if (confirmarBorrado()) { <div class="confirmacion" role="alert"><p>¿Eliminar el activo <strong>{{ a.codigo }}</strong>?</p>
+          <button type="button" class="peligro" (click)="eliminar()" [disabled]="ocupado()">Sí, eliminar</button>
+          <button type="button" class="secundario" (click)="confirmarBorrado.set(false)" [disabled]="ocupado()">Cancelar</button></div> }
+      </article>
+    }
+  } @else {
+    <h3>{{ modo() === 'nuevo' ? 'Registrar nuevo activo' : 'Modificar activo' }}</h3>
+    <form [formGroup]="form" (ngSubmit)="guardar()" class="edicion">
+      <fieldset [disabled]="ocupado()"><div class="campos">
+        <label>Código <input formControlName="codigo" maxlength="15" [readOnly]="modo() === 'editar'" required /></label>
+        <label>Descripción <input formControlName="descripcion" maxlength="150" required /></label>
+        <label>Oficina <select formControlName="oficinaId">@for (o of oficinas(); track o.id) { <option [ngValue]="o.id">{{ o.nombre }}</option> }</select></label>
+        <label>Responsable <select formControlName="responsableId">@for (r of responsables(); track r.id) { <option [ngValue]="r.id">{{ r.nombre }}</option> }</select></label>
+        <label>Fecha de incorporación <input type="date" formControlName="fechaIncorporacion" required /></label>
+        <label>Costo inicial (Bs) <input type="number" min="0" step="0.01" formControlName="costoInicial" required /></label>
+        <label>Grupo contable <select formControlName="grupo" (change)="cambiarGrupo()">@for (g of grupos(); track g.codigo) { <option [value]="g.nombre">{{ g.nombre }}</option> }</select></label>
+        <label>Auxiliar <input formControlName="auxiliar" maxlength="50" required /></label>
+        <label>Estado del activo <select formControlName="estadoActivo"><option>Bueno</option><option>Regular</option><option>Malo</option></select></label>
+        <label>Vida útil (años) <input type="number" min="0.01" max="9999.99" step="0.01" formControlName="vidaUtil" required /></label>
+      </div>
+      <details><summary>Otros datos (opcional)</summary><div class="campos">
+        <label>Código adicional <input formControlName="codigoAdicional" maxlength="15" /></label>
+        <label>Depreciación inicial (Bs) <input type="number" min="0" step="0.01" formControlName="depreciacionInicial" /></label>
+        <label>RUBE <input formControlName="rube" maxlength="15" /></label>
+        <label>Organismo financiador <input formControlName="organismoFinanciador" maxlength="10" /></label>
+        <label>Número de convenio <input formControlName="numeroConvenio" maxlength="10" /></label>
+        <label class="ancho">Observaciones <textarea formControlName="observaciones" maxlength="4000" rows="3"></textarea></label>
+      </div><p>Depreciar: {{ form.controls.depreciar.value ? 'Sí' : 'No' }} · Actualizar: {{ form.controls.actualizar.value ? 'Sí' : 'No' }}. Opciones del grupo contable.</p></details>
+      <p class="nota">El registro se guarda en estado ELABORADO.</p>
+      <div class="acciones"><button type="submit">{{ ocupado() ? 'Guardando...' : 'Guardar' }}</button><button type="button" class="secundario" (click)="cancelar()">Cancelar</button></div>
+      </fieldset>
+    </form>
   }
 </section>
