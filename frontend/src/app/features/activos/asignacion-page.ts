@@ -37,6 +37,12 @@ export class AsignacionPage implements OnInit {
   protected readonly error = signal('');
   protected readonly mensaje = signal('');
   protected readonly confirmarBorrado = signal(false);
+  protected readonly agregandoResponsable = signal(false);
+  protected readonly errorResponsable = signal('');
+  protected readonly formResponsable = this.fb.group({
+    nombre: ['', [Validators.required, Validators.maxLength(35)]],
+    cargo: ['', [Validators.required, Validators.maxLength(35)]]
+  });
   protected readonly form = this.fb.group({
     codigo: ['', [Validators.required, Validators.pattern('[A-Z0-9][A-Z0-9._-]{0,14}')]],
     descripcion: ['', [Validators.required, Validators.maxLength(150)]],
@@ -44,7 +50,7 @@ export class AsignacionPage implements OnInit {
     responsableId: [1, [Validators.required, Validators.min(1)]],
     fechaIncorporacion: ['', Validators.required],
     costoInicial: [0, [Validators.required, Validators.min(0)]],
-    grupo: ['', Validators.required], auxiliar: ['PROYECTOR', [Validators.required, Validators.maxLength(50)]],
+    grupo: ['', Validators.required], auxiliar: ['PROYECTOR', Validators.maxLength(50)],
     estadoActivo: ['Bueno', Validators.required], estadoRegistro: ['ELABORADO'],
     codigoAdicional: ['', Validators.maxLength(15)], observaciones: ['', Validators.maxLength(4000)],
     depreciacionInicial: [0, [Validators.required, Validators.min(0)]],
@@ -55,25 +61,23 @@ export class AsignacionPage implements OnInit {
   });
 
   ngOnInit(): void {
-    forkJoin({
-      oficinas: this.http.get<Oficina[]>('/api/oficinas'),
-      responsables: this.http.get<Responsable[]>('/api/responsables'),
-      grupos: this.http.get<Grupo[]>('/api/grupos')
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: datos => { this.oficinas.set(datos.oficinas); this.responsables.set(datos.responsables); this.grupos.set(datos.grupos); },
-      error: fallo => this.fallo(fallo)
-    });
     this.actualizar();
   }
 
   protected actualizar(): void {
     this.ocupado.set(true);
-    this.http.get<Asignacion[]>('/api/activos').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    forkJoin({
+      activos: this.http.get<Asignacion[]>('/api/activos'),
+      oficinas: this.http.get<Oficina[]>('/api/oficinas'),
+      responsables: this.http.get<Responsable[]>('/api/responsables'),
+      grupos: this.http.get<Grupo[]>('/api/grupos')
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: datos => {
-        this.activos.set(datos);
+        this.activos.set(datos.activos); this.oficinas.set(datos.oficinas);
+        this.responsables.set(datos.responsables); this.grupos.set(datos.grupos);
         const anterior = this.seleccionado();
         if (this.modo() === 'ver' && anterior) {
-          this.seleccionado.set(datos.find(a => a.codigo === anterior.codigo) ?? null);
+          this.seleccionado.set(datos.activos.find(a => a.codigo === anterior.codigo) ?? null);
         }
         this.ocupado.set(false); this.error.set('');
       },
@@ -110,6 +114,7 @@ export class AsignacionPage implements OnInit {
       depreciacionInicial: 0, vidaUtil: 8, depreciar: true, actualizar: true,
       rube: '', organismoFinanciador: '', numeroConvenio: '', entidad: '0143', unidad: '1' });
     this.modo.set('nuevo'); this.error.set(''); this.mensaje.set(''); this.confirmarBorrado.set(false);
+    this.cancelarResponsable();
   }
 
   protected modificar(): void {
@@ -117,6 +122,37 @@ export class AsignacionPage implements OnInit {
     if (!actual || actual.estadoRegistro !== 'ELABORADO') return;
     this.form.patchValue(actual); this.modo.set('editar');
     this.error.set(''); this.mensaje.set(''); this.confirmarBorrado.set(false);
+    this.cancelarResponsable();
+  }
+
+  protected nuevoResponsable(): void {
+    this.formResponsable.reset(); this.errorResponsable.set(''); this.agregandoResponsable.set(true);
+  }
+
+  protected cancelarResponsable(): void {
+    this.agregandoResponsable.set(false); this.errorResponsable.set('');
+  }
+
+  protected guardarResponsable(): void {
+    if (this.ocupado()) return;
+    const datos = this.formResponsable.getRawValue();
+    datos.nombre = datos.nombre.trim(); datos.cargo = datos.cargo.trim();
+    if (this.formResponsable.invalid || !datos.nombre || !datos.cargo) {
+      this.formResponsable.markAllAsTouched();
+      this.errorResponsable.set('Escribe el nombre y el cargo (máximo 35 caracteres cada uno).'); return;
+    }
+    this.ocupado.set(true); this.errorResponsable.set('');
+    this.http.post<Responsable>('/api/responsables', datos).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: responsable => {
+        this.responsables.update(lista => [...lista, responsable].sort((a, b) => a.id - b.id));
+        this.form.controls.responsableId.setValue(responsable.id);
+        this.cancelarResponsable(); this.ocupado.set(false);
+      },
+      error: (fallo: HttpErrorResponse) => {
+        this.ocupado.set(false);
+        this.errorResponsable.set(fallo.error?.detail || fallo.error?.message || 'No se pudo guardar el responsable. Vuelve a intentarlo.');
+      }
+    });
   }
 
   protected cambiarGrupo(): void {
@@ -126,11 +162,12 @@ export class AsignacionPage implements OnInit {
 
   protected guardar(): void {
     if (this.ocupado()) return;
+    if (this.agregandoResponsable()) { this.error.set('Guarda el nuevo responsable o cancela su registro antes de guardar el activo.'); return; }
     if (this.form.invalid) { this.form.markAllAsTouched(); this.error.set('Completa los campos y revisa el código (máximo 15 caracteres).'); return; }
     const datos = this.form.getRawValue();
-    datos.descripcion = datos.descripcion.trim(); datos.auxiliar = datos.auxiliar.trim();
-    if (!datos.descripcion || !datos.auxiliar || datos.depreciacionInicial > datos.costoInicial) {
-      this.error.set('Revisa la descripción, el auxiliar y que la depreciación inicial no supere el costo.'); return;
+    datos.descripcion = datos.descripcion.trim(); datos.auxiliar = datos.auxiliar.trim() || 'PROYECTOR';
+    if (!datos.descripcion || datos.depreciacionInicial > datos.costoInicial) {
+      this.error.set('Revisa la descripción y que la depreciación inicial no supere el costo.'); return;
     }
     this.ocupado.set(true); this.error.set('');
     const actual = this.seleccionado();
@@ -157,7 +194,7 @@ export class AsignacionPage implements OnInit {
       });
   }
 
-  protected cancelar(): void { this.modo.set('ver'); this.error.set(''); this.actualizar(); }
+  protected cancelar(): void { this.modo.set('ver'); this.error.set(''); this.cancelarResponsable(); this.actualizar(); }
 
   private fallo(fallo: HttpErrorResponse): void {
     this.ocupado.set(false);

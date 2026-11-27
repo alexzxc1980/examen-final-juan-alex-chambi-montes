@@ -25,8 +25,9 @@
         <dl><div><dt>Oficina</dt><dd>{{ a.oficina }}</dd></div><div><dt>Responsable</dt><dd>{{ a.responsable }}</dd></div>
           <div><dt>Cargo</dt><dd>{{ a.cargo }}</dd></div><div><dt>Fecha de incorporación</dt><dd>{{ a.fechaIncorporacion }}</dd></div>
           <div><dt>Costo inicial (Bs)</dt><dd>{{ a.costoInicial }}</dd></div><div><dt>Estado del activo</dt><dd>{{ a.estadoActivo }}</dd></div>
-          <div><dt>Grupo contable</dt><dd>{{ a.grupo }}</dd></div><div><dt>Auxiliar</dt><dd>{{ a.auxiliar }}</dd></div></dl>
+          <div><dt>Grupo contable</dt><dd>{{ a.grupo }}</dd></div></dl>
         <details><summary>Ver otros datos registrados</summary><dl>
+          <div><dt>Tipo de activo (auxiliar)</dt><dd>{{ a.auxiliar }}</dd></div>
           <div><dt>Código adicional</dt><dd>{{ a.codigoAdicional || '-' }}</dd></div><div><dt>Vida útil (años)</dt><dd>{{ a.vidaUtil }}</dd></div>
           <div><dt>Depreciación inicial (Bs)</dt><dd>{{ a.depreciacionInicial }}</dd></div><div><dt>Depreciar / actualizar</dt><dd>{{ a.depreciar ? 'Sí' : 'No' }} / {{ a.actualizar ? 'Sí' : 'No' }}</dd></div>
           <div><dt>RUBE</dt><dd>{{ a.rube || '-' }}</dd></div><div><dt>Organismo financiador</dt><dd>{{ a.organismoFinanciador || '-' }}</dd></div>
@@ -47,15 +48,29 @@
         <label>Código <input formControlName="codigo" maxlength="15" [readOnly]="modo() === 'editar'" required /></label>
         <label>Descripción <input formControlName="descripcion" maxlength="150" required /></label>
         <label>Oficina <select formControlName="oficinaId">@for (o of oficinas(); track o.id) { <option [ngValue]="o.id">{{ o.nombre }}</option> }</select></label>
-        <label>Responsable <select formControlName="responsableId">@for (r of responsables(); track r.id) { <option [ngValue]="r.id">{{ r.nombre }}</option> }</select></label>
+        <div class="responsable">
+          <label for="responsable-activo">Responsable</label>
+          <div class="seleccion-responsable"><select id="responsable-activo" formControlName="responsableId">@for (r of responsables(); track r.id) { <option [ngValue]="r.id">{{ r.nombre }}</option> }</select>
+            <button type="button" class="secundario" (click)="nuevoResponsable()" [attr.aria-expanded]="agregandoResponsable()" aria-controls="nuevo-responsable" [disabled]="agregandoResponsable()">+ Añadir responsable</button></div>
+        </div>
+        @if (agregandoResponsable()) {
+          <div id="nuevo-responsable" class="nuevo-responsable ancho" [formGroup]="formResponsable" role="group" aria-labelledby="titulo-responsable">
+            <h4 id="titulo-responsable">Nuevo responsable</h4>
+            @if (errorResponsable()) { <p role="alert">{{ errorResponsable() }}</p> }
+            <div class="campos"><label>Nombre del responsable <input formControlName="nombre" maxlength="35" autocomplete="off" /></label>
+              <label>Cargo del responsable <input formControlName="cargo" maxlength="35" placeholder="Ej.: Docente" /></label></div>
+            <div class="acciones"><button type="button" (click)="guardarResponsable()">{{ ocupado() ? 'Guardando...' : 'Guardar responsable' }}</button>
+              <button type="button" class="secundario" (click)="cancelarResponsable()">Cancelar responsable</button></div>
+          </div>
+        }
         <label>Fecha de incorporación <input type="date" formControlName="fechaIncorporacion" required /></label>
         <label>Costo inicial (Bs) <input type="number" min="0" step="0.01" formControlName="costoInicial" required /></label>
         <label>Grupo contable <select formControlName="grupo" (change)="cambiarGrupo()">@for (g of grupos(); track g.codigo) { <option [value]="g.nombre">{{ g.nombre }}</option> }</select></label>
-        <label>Auxiliar <input formControlName="auxiliar" maxlength="50" required /></label>
         <label>Estado del activo <select formControlName="estadoActivo"><option>Bueno</option><option>Regular</option><option>Malo</option></select></label>
         <label>Vida útil (años) <input type="number" min="0.01" max="9999.99" step="0.01" formControlName="vidaUtil" required /></label>
       </div>
       <details><summary>Otros datos (opcional)</summary><div class="campos">
+        <label>Tipo de activo (auxiliar) <input formControlName="auxiliar" maxlength="50" placeholder="PROYECTOR" /></label>
         <label>Código adicional <input formControlName="codigoAdicional" maxlength="15" /></label>
         <label>Depreciación inicial (Bs) <input type="number" min="0" step="0.01" formControlName="depreciacionInicial" /></label>
         <label>RUBE <input formControlName="rube" maxlength="15" /></label>
@@ -64,7 +79,7 @@
         <label class="ancho">Observaciones <textarea formControlName="observaciones" maxlength="4000" rows="3"></textarea></label>
       </div><p>Depreciar: {{ form.controls.depreciar.value ? 'Sí' : 'No' }} · Actualizar: {{ form.controls.actualizar.value ? 'Sí' : 'No' }}. Opciones del grupo contable.</p></details>
       <p class="nota">El registro se guarda en estado ELABORADO.</p>
-      <div class="acciones"><button type="submit">{{ ocupado() ? 'Guardando...' : 'Guardar' }}</button><button type="button" class="secundario" (click)="cancelar()">Cancelar</button></div>
+      <div class="acciones"><button type="submit" [disabled]="agregandoResponsable()">{{ ocupado() ? 'Guardando...' : 'Guardar' }}</button><button type="button" class="secundario" (click)="cancelar()">Cancelar</button></div>
       </fieldset>
     </form>
   }

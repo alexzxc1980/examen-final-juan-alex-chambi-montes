@@ -18,7 +18,7 @@ import java.util.List;
 @Tag(name = "Oficinas y responsables")
 public class CatalogoController {
     public record Oficina(@NotNull @Min(1) @Max(9999) Integer id, @NotBlank @Size(max = 65) String nombre) { }
-    public record Responsable(@NotNull @Min(1) @Max(99999) Integer id,
+    public record Responsable(@Min(1) @Max(99999) Integer id,
             @NotBlank @Size(max = 35) String nombre, @NotBlank @Size(max = 35) String cargo) { }
     private final JdbcClient jdbc;
     private final Grupos grupos;
@@ -51,12 +51,18 @@ public class CatalogoController {
     }
 
     @PostMapping("/responsables")
-    @Operation(summary = "Registrar un responsable con un código nuevo")
+    @Transactional
+    @Operation(summary = "Registrar un responsable; el código se genera si no se envía")
     public ResponseEntity<Responsable> responsable(@Valid @RequestBody Responsable responsable) {
+        jdbc.sql("LOCK TABLE examen_final.responsable IN SHARE ROW EXCLUSIVE MODE").update();
+        int id = responsable.id() != null ? responsable.id()
+                : jdbc.sql("SELECT COALESCE(MAX(id), 0) + 1 FROM examen_final.responsable").query(Integer.class).single();
+        if (id > 99999) throw new ResponseStatusException(HttpStatus.CONFLICT, "No quedan códigos disponibles para responsables");
+        var nuevo = new Responsable(id, responsable.nombre().strip(), responsable.cargo().strip());
         jdbc.sql("INSERT INTO examen_final.responsable (id, nombre, cargo) VALUES (:id, :nombre, :cargo)")
-                .param("id", responsable.id()).param("nombre", responsable.nombre().strip())
-                .param("cargo", responsable.cargo().strip()).update();
-        return ResponseEntity.created(URI.create("/api/responsables")).body(responsable);
+                .param("id", nuevo.id()).param("nombre", nuevo.nombre())
+                .param("cargo", nuevo.cargo()).update();
+        return ResponseEntity.created(URI.create("/api/responsables")).body(nuevo);
     }
 
     @PutMapping("/oficinas/{id}")
@@ -75,7 +81,7 @@ public class CatalogoController {
     @Transactional
     @Operation(summary = "Modificar el nombre y cargo de un responsable")
     public Responsable modificarResponsable(@PathVariable int id, @Valid @RequestBody Responsable r) {
-        if (id != r.id()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Los códigos deben coincidir");
+        if (r.id() == null || id != r.id()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Los códigos deben coincidir");
         if (jdbc.sql("UPDATE examen_final.responsable SET nombre = :nombre, cargo = :cargo WHERE id = :id")
                 .param("nombre", r.nombre().strip()).param("cargo", r.cargo().strip()).param("id", id).update() == 0)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No existe el responsable");
