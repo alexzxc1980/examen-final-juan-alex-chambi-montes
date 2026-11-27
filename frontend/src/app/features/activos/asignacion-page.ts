@@ -6,6 +6,7 @@ import { forkJoin } from 'rxjs';
 
 interface Oficina { id: number; nombre: string; }
 interface Responsable extends Oficina { cargo: string; }
+type Catalogo = 'oficinas' | 'responsables';
 interface Grupo { codigo: number; nombre: string; depreciar: boolean; actualizar: boolean; }
 interface Activo {
   codigo: string; descripcion: string; oficinaId: number; responsableId: number;
@@ -37,17 +38,18 @@ export class AsignacionPage implements OnInit {
   protected readonly error = signal('');
   protected readonly mensaje = signal('');
   protected readonly confirmarBorrado = signal(false);
-  protected readonly agregandoResponsable = signal(false);
-  protected readonly errorResponsable = signal('');
-  protected readonly formResponsable = this.fb.group({
-    nombre: ['', [Validators.required, Validators.maxLength(35)]],
-    cargo: ['', [Validators.required, Validators.maxLength(35)]]
+  protected readonly catalogo = signal<Catalogo | null>(null);
+  protected readonly accionCatalogo = signal<'nuevo' | 'editar' | 'eliminar'>('nuevo');
+  protected readonly registroCatalogo = signal<Oficina | Responsable | null>(null);
+  protected readonly errorCatalogo = signal('');
+  protected readonly formCatalogo = this.fb.group({
+    nombre: [''], cargo: ['']
   });
   protected readonly form = this.fb.group({
     codigo: ['', [Validators.required, Validators.pattern('[A-Z0-9][A-Z0-9._-]{0,14}')]],
     descripcion: ['', [Validators.required, Validators.maxLength(150)]],
-    oficinaId: [1, [Validators.required, Validators.min(1)]],
-    responsableId: [1, [Validators.required, Validators.min(1)]],
+    oficinaId: [0, [Validators.required, Validators.min(1)]],
+    responsableId: [0, [Validators.required, Validators.min(1)]],
     fechaIncorporacion: ['', Validators.required],
     costoInicial: [0, [Validators.required, Validators.min(0)]],
     grupo: ['', Validators.required], auxiliar: ['PROYECTOR', Validators.maxLength(50)],
@@ -108,13 +110,13 @@ export class AsignacionPage implements OnInit {
     const hoy = new Date();
     const fecha = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
     this.form.reset({ codigo: `PROY-${String(numero).padStart(3, '0')}`, descripcion: `Proyector ${numero}`,
-      oficinaId: this.oficinas()[0]?.id ?? 1, responsableId: this.responsables()[0]?.id ?? 1,
+      oficinaId: this.oficinas()[0]?.id ?? 0, responsableId: this.responsables()[0]?.id ?? 0,
       fechaIncorporacion: fecha, costoInicial: 0, grupo: 'MUEBLES Y ENSERES DE OFICINA', auxiliar: 'PROYECTOR',
       estadoActivo: 'Bueno', estadoRegistro: 'ELABORADO', codigoAdicional: '', observaciones: '',
       depreciacionInicial: 0, vidaUtil: 8, depreciar: true, actualizar: true,
       rube: '', organismoFinanciador: '', numeroConvenio: '', entidad: '0143', unidad: '1' });
     this.modo.set('nuevo'); this.error.set(''); this.mensaje.set(''); this.confirmarBorrado.set(false);
-    this.cancelarResponsable();
+    this.cerrarCatalogo();
   }
 
   protected modificar(): void {
@@ -122,35 +124,79 @@ export class AsignacionPage implements OnInit {
     if (!actual || actual.estadoRegistro !== 'ELABORADO') return;
     this.form.patchValue(actual); this.modo.set('editar');
     this.error.set(''); this.mensaje.set(''); this.confirmarBorrado.set(false);
-    this.cancelarResponsable();
+    this.cerrarCatalogo();
   }
 
-  protected nuevoResponsable(): void {
-    this.formResponsable.reset(); this.errorResponsable.set(''); this.agregandoResponsable.set(true);
+  protected abrirCatalogo(tipo: Catalogo, accion: 'nuevo' | 'editar' | 'eliminar'): void {
+    const esOficina = tipo === 'oficinas';
+    const id = esOficina ? this.form.controls.oficinaId.value : this.form.controls.responsableId.value;
+    const registro = (esOficina ? this.oficinas() : this.responsables()).find(r => r.id === id) ?? null;
+    if (accion !== 'nuevo' && !registro) return;
+    this.catalogo.set(tipo); this.accionCatalogo.set(accion); this.registroCatalogo.set(registro);
+    this.errorCatalogo.set(''); this.error.set(''); this.mensaje.set('');
+    this.formCatalogo.controls.nombre.setValidators([Validators.required, Validators.maxLength(esOficina ? 65 : 35)]);
+    this.formCatalogo.controls.cargo.setValidators(esOficina ? [] : [Validators.required, Validators.maxLength(35)]);
+    this.formCatalogo.reset({ nombre: accion === 'nuevo' ? '' : registro?.nombre ?? '',
+      cargo: accion === 'nuevo' ? '' : (registro as Responsable | null)?.cargo ?? '' });
   }
 
-  protected cancelarResponsable(): void {
-    this.agregandoResponsable.set(false); this.errorResponsable.set('');
+  protected cerrarCatalogo(): void {
+    this.catalogo.set(null); this.registroCatalogo.set(null); this.errorCatalogo.set('');
   }
 
-  protected guardarResponsable(): void {
-    if (this.ocupado()) return;
-    const datos = this.formResponsable.getRawValue();
+  protected guardarCatalogo(): void {
+    const tipo = this.catalogo();
+    if (this.ocupado() || !tipo || this.accionCatalogo() === 'eliminar') return;
+    const datos = this.formCatalogo.getRawValue();
     datos.nombre = datos.nombre.trim(); datos.cargo = datos.cargo.trim();
-    if (this.formResponsable.invalid || !datos.nombre || !datos.cargo) {
-      this.formResponsable.markAllAsTouched();
-      this.errorResponsable.set('Escribe el nombre y el cargo (máximo 35 caracteres cada uno).'); return;
+    if (this.formCatalogo.invalid || !datos.nombre || (tipo === 'responsables' && !datos.cargo)) {
+      this.formCatalogo.markAllAsTouched();
+      this.errorCatalogo.set(tipo === 'oficinas' ? 'Escribe el nombre de la oficina (máximo 65 caracteres).'
+        : 'Escribe nombre y cargo (máximo 35 caracteres cada uno).'); return;
     }
-    this.ocupado.set(true); this.errorResponsable.set('');
-    this.http.post<Responsable>('/api/responsables', datos).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: responsable => {
-        this.responsables.update(lista => [...lista, responsable].sort((a, b) => a.id - b.id));
-        this.form.controls.responsableId.setValue(responsable.id);
-        this.cancelarResponsable(); this.ocupado.set(false);
+    this.ocupado.set(true); this.errorCatalogo.set('');
+    const cuerpo = tipo === 'oficinas' ? { nombre: datos.nombre } : datos;
+    const peticion = this.accionCatalogo() === 'nuevo'
+      ? this.http.post<Oficina | Responsable>(`/api/${tipo}`, cuerpo)
+      : this.http.put<Oficina | Responsable>(`/api/${tipo}/${this.registroCatalogo()!.id}`, { ...cuerpo, id: this.registroCatalogo()!.id });
+    peticion.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: registro => {
+        if (tipo === 'oficinas') {
+          this.oficinas.update(lista => [...lista.filter(r => r.id !== registro.id), registro].sort((a, b) => a.id - b.id));
+          this.form.controls.oficinaId.setValue(registro.id);
+        } else {
+          this.responsables.update(lista => [...lista.filter(r => r.id !== registro.id), registro as Responsable].sort((a, b) => a.id - b.id));
+          this.form.controls.responsableId.setValue(registro.id);
+        }
+        this.cerrarCatalogo(); this.mensaje.set(tipo === 'oficinas' ? 'Oficina guardada.' : 'Responsable guardado.');
+        this.actualizar();
       },
       error: (fallo: HttpErrorResponse) => {
         this.ocupado.set(false);
-        this.errorResponsable.set(fallo.error?.detail || fallo.error?.message || 'No se pudo guardar el responsable. Vuelve a intentarlo.');
+        this.errorCatalogo.set(fallo.error?.detail || fallo.error?.message || 'No se pudo guardar. Vuelve a intentarlo.');
+      }
+    });
+  }
+
+  protected eliminarCatalogo(): void {
+    const tipo = this.catalogo(); const registro = this.registroCatalogo();
+    if (!tipo || !registro || this.ocupado()) return;
+    this.ocupado.set(true); this.errorCatalogo.set('');
+    this.http.delete(`/api/${tipo}/${registro.id}`).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        if (tipo === 'oficinas') {
+          this.oficinas.update(lista => lista.filter(r => r.id !== registro.id));
+          this.form.controls.oficinaId.setValue(this.oficinas()[0]?.id ?? 0);
+        } else {
+          this.responsables.update(lista => lista.filter(r => r.id !== registro.id));
+          this.form.controls.responsableId.setValue(this.responsables()[0]?.id ?? 0);
+        }
+        this.cerrarCatalogo(); this.mensaje.set(tipo === 'oficinas' ? 'Oficina eliminada.' : 'Responsable eliminado.');
+        this.actualizar();
+      },
+      error: (fallo: HttpErrorResponse) => {
+        this.ocupado.set(false);
+        this.errorCatalogo.set(fallo.error?.detail || fallo.error?.message || 'No se pudo eliminar. Vuelve a intentarlo.');
       }
     });
   }
@@ -162,7 +208,7 @@ export class AsignacionPage implements OnInit {
 
   protected guardar(): void {
     if (this.ocupado()) return;
-    if (this.agregandoResponsable()) { this.error.set('Guarda el nuevo responsable o cancela su registro antes de guardar el activo.'); return; }
+    if (this.catalogo()) { this.error.set('Guarda o cancela los cambios de oficina o responsable antes de guardar el activo.'); return; }
     if (this.form.invalid) { this.form.markAllAsTouched(); this.error.set('Completa los campos y revisa el código (máximo 15 caracteres).'); return; }
     const datos = this.form.getRawValue();
     datos.descripcion = datos.descripcion.trim(); datos.auxiliar = datos.auxiliar.trim() || 'PROYECTOR';
@@ -194,7 +240,7 @@ export class AsignacionPage implements OnInit {
       });
   }
 
-  protected cancelar(): void { this.modo.set('ver'); this.error.set(''); this.cancelarResponsable(); this.actualizar(); }
+  protected cancelar(): void { this.modo.set('ver'); this.error.set(''); this.cerrarCatalogo(); this.actualizar(); }
 
   private fallo(fallo: HttpErrorResponse): void {
     this.ocupado.set(false);

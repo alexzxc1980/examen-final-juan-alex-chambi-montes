@@ -27,11 +27,11 @@ dl, .campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); g
 dt { font-size: 13px; color: #526c83; }
 dd { margin: 5px 0 0; color: #102e4a; overflow-wrap: anywhere; }
 .ancho { grid-column: 1 / -1; }
-.responsable { display: grid; gap: 6px; align-content: start; }
-.seleccion-responsable { display: flex; gap: 8px; flex-wrap: wrap; }
-.seleccion-responsable select { flex: 1; min-width: 160px; }
-.nuevo-responsable { padding: 16px; border: 1px solid #b4cce3; border-radius: 4px; background: #eaf2fa; }
-.nuevo-responsable h4 { margin: 0 0 16px; }
+.catalogo { display: grid; gap: 6px; align-content: start; }
+.acciones-catalogo { display: flex; gap: 6px; flex-wrap: wrap; }
+.acciones-catalogo button { padding: 7px 10px; font-size: 12px; }
+.editor-catalogo { padding: 16px; border: 1px solid #b4cce3; border-radius: 4px; background: #eaf2fa; }
+.editor-catalogo h4 { margin: 0 0 16px; }
 details { margin: 18px 0; padding: 14px; background: #edf3fa; }
 summary { cursor: pointer; font-weight: bold; }
 details .campos { margin-top: 16px; }

@@ -1,11 +1,3 @@
-INSERT INTO examen_final.oficina (id, nombre)
-VALUES (1, 'Laboratorio de Sistemas') ON CONFLICT (id) DO NOTHING;
-
-INSERT INTO examen_final.responsable (id, nombre, cargo)
-VALUES (1, 'Ana Pérez', 'Encargada de laboratorio'),
-       (2, 'Luis Rojas', 'Encargado de laboratorio')
-ON CONFLICT (id) DO NOTHING;
-
 UPDATE examen_final.responsable SET cargo = 'Encargada de laboratorio'
 WHERE id = 1 AND cargo IS NULL;
 
