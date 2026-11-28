@@ -24,6 +24,9 @@ import java.util.List;
 @RequestMapping("/api/activos")
 @Tag(name = "Activos fijos")
 public class ActivoController {
+    private enum Operacion { ASIGNAR, APROBAR }
+    record OficinaResponsable(Integer oficinaId) {}
+
     private final JdbcClient jdbc;
     private final Grupos grupos;
     private final Validator validator;
@@ -65,7 +68,7 @@ public class ActivoController {
     @Operation(summary = "Nuevo: registrar un activo en estado ELABORADO")
     public ResponseEntity<Asignacion> crear(@Valid @RequestBody Activo activo) {
         auxiliares.bloquear();
-        validar(activo);
+        validar(activo, Operacion.ASIGNAR);
         var p = parametros(activo);
         var columnas = String.join(", ", p.keySet());
         var valores = p.keySet().stream().map(k -> ":" + k).toList();
@@ -85,7 +88,7 @@ public class ActivoController {
         editable(obtener(codigo, true), revision);
         if (!codigo.equals(activo.codigo())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "El código de la URL y del cuerpo deben coincidir");
-        validar(activo);
+        validar(activo, Operacion.ASIGNAR);
         var p = parametros(activo);
         var cambios = p.keySet().stream().filter(k -> !k.equals("codigo")).map(k -> k + " = :" + k).toList();
         jdbc.sql("UPDATE examen_final.activo SET " + String.join(", ", cambios)
@@ -115,7 +118,7 @@ public class ActivoController {
         if (!"ELABORADO".equals(actual.estadoRegistro()) && !"APROBADO".equals(actual.estadoRegistro())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo se pueden transferir activos elaborados o aprobados");
         }
-        validarAsignacion(destino.oficinaId(), destino.responsableId());
+        validarAsignacion(destino.oficinaId(), destino.responsableId(), Operacion.ASIGNAR);
         jdbc.sql("UPDATE examen_final.activo SET oficina_id = :oficina, responsable_id = :responsable, revision = revision + 1 WHERE codigo = :codigo")
                 .param("oficina", destino.oficinaId()).param("responsable", destino.responsableId()).param("codigo", codigo).update();
         return obtener(codigo, false);
@@ -135,7 +138,7 @@ public class ActivoController {
                 actual.numeroConvenio(), actual.entidad(), actual.unidad(), actual.indiceUfvInicial());
         if (!validator.validate(datos).isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "Completa los datos del activo antes de aprobarlo");
-        validar(datos);
+        validar(datos, Operacion.APROBAR);
         jdbc.sql("UPDATE examen_final.activo SET estado_registro = 'APROBADO', revision = revision + 1 WHERE codigo = :codigo")
                 .param("codigo", codigo).update();
         return obtener(codigo, false);
@@ -166,7 +169,7 @@ public class ActivoController {
         }
     }
 
-    private void validar(Activo activo) {
+    private void validar(Activo activo, Operacion operacion) {
         var grupo = grupos.listar().stream().filter(g -> g.nombre().equals(activo.grupo().strip())).findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecciona un grupo de GET /api/grupos"));
         if (grupo.depreciar() != activo.depreciar() || grupo.actualizar() != activo.actualizar()) {
@@ -178,17 +181,23 @@ public class ActivoController {
         if (activo.depreciacionInicial().compareTo(activo.costoInicial()) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La depreciación inicial no puede superar el costo");
         }
-        validarAsignacion(activo.oficinaId(), activo.responsableId());
+        validarAsignacion(activo.oficinaId(), activo.responsableId(), operacion);
     }
 
-    private void validarAsignacion(Integer oficina, Integer responsable) {
+    private void validarAsignacion(Integer oficina, Integer responsable, Operacion operacion) {
         if (!jdbc.sql("SELECT EXISTS (SELECT 1 FROM examen_final.oficina WHERE id = :id FOR KEY SHARE)")
                 .param("id", oficina).query(Boolean.class).single()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No existe la oficina indicada");
         }
-        if (!jdbc.sql("SELECT EXISTS (SELECT 1 FROM examen_final.responsable WHERE id = :id AND (oficina_id IS NULL OR oficina_id = :destino) FOR KEY SHARE)")
-                .param("id", responsable).param("destino", oficina).query(Boolean.class).single()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El responsable no existe o pertenece a otra oficina");
+        var catalogo = jdbc.sql("SELECT oficina_id FROM examen_final.responsable WHERE id = :id FOR KEY SHARE")
+                .param("id", responsable).query(OficinaResponsable.class).optional()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "No existe el responsable indicado"));
+        if (catalogo.oficinaId() == null) {
+            if (operacion == Operacion.APROBAR) return;
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El responsable no tiene oficina asignada");
+        }
+        if (!oficina.equals(catalogo.oficinaId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El responsable pertenece a otra oficina");
         }
     }
 

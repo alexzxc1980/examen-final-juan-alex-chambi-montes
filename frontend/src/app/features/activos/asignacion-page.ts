@@ -142,7 +142,10 @@ export class AsignacionPage implements OnInit {
       estadoRegistro: 'ELABORADO', codigoAdicional: '', observaciones: '', depreciacionInicial: 0, vidaUtil: 8,
       depreciar: grupo?.depreciar ?? false, actualizar: grupo?.actualizar ?? false,
       rube: '', organismoFinanciador: '', numeroConvenio: '', entidad: '0143', unidad: '1' });
-    if (original) this.form.patchValue({ ...original, indiceUfvInicial: original.indiceUfvInicial ?? null });
+    if (original) {
+      this.form.patchValue({ ...original, indiceUfvInicial: original.indiceUfvInicial ?? null });
+      this.cambiarOficina();
+    }
     this.form.patchValue({ codigo: `PROY-${String(numero).padStart(3, '0')}`, estadoRegistro: 'ELABORADO' });
     this.modo.set('nuevo'); this.error.set(''); this.mensaje.set(duplicar ? 'Copia preparada. Revisa el código y pulsa Guardar.' : '');
     this.valoracion.set(null); this.errorValoracion.set(''); this.consultaValoracion++; this.calculando.set(false);
@@ -150,6 +153,7 @@ export class AsignacionPage implements OnInit {
 
   protected modificar(): void {
     if (this.seleccionado()?.estadoRegistro !== 'ELABORADO' || this.ocupado()) return;
+    this.cambiarOficina();
     this.modo.set('editar'); this.error.set(''); this.mensaje.set('');
   }
   protected cambiarGrupo(): void {
@@ -167,7 +171,7 @@ export class AsignacionPage implements OnInit {
   }
 
   protected responsablesDe(oficinaId: number): Responsable[] {
-    return this.responsables().filter(r => r.oficinaId == null || r.oficinaId === oficinaId);
+    return this.responsables().filter(r => r.oficinaId === oficinaId && oficinaId > 0);
   }
 
   protected cambiarOficina(destino = false): void {
@@ -183,6 +187,7 @@ export class AsignacionPage implements OnInit {
 
   protected guardar(): void {
     if (this.ocupado() || this.modo() === 'ver') return;
+    this.cambiarOficina();
     if (this.form.invalid) { this.form.markAllAsTouched(); this.error.set('Completa los campos obligatorios y revisa los valores marcados.'); return; }
     const datos = this.form.getRawValue(); datos.descripcion = datos.descripcion.trim(); datos.auxiliar = datos.auxiliar.trim();
     if (!datos.descripcion || !datos.auxiliar || datos.depreciacionInicial > datos.costoInicial) {
@@ -208,8 +213,10 @@ export class AsignacionPage implements OnInit {
     }
     this.panel.set(panel); this.error.set('');
     if (panel === 'buscar') this.elegido.set(this.seleccionado()?.codigo ?? '');
-    if (panel === 'transferir') this.formTransferencia.reset({ oficinaId: this.seleccionado()?.oficinaId ?? 0,
-      responsableId: this.seleccionado()?.responsableId ?? 0 });
+    if (panel === 'transferir') {
+      this.formTransferencia.reset({ oficinaId: this.seleccionado()?.oficinaId ?? 0, responsableId: this.seleccionado()?.responsableId ?? 0 });
+      this.cambiarOficina(true);
+    }
   }
   protected cerrarPanel(): void {
     if (this.ocupado()) return;
@@ -240,7 +247,10 @@ export class AsignacionPage implements OnInit {
         error: fallo => this.fallo(fallo)
       }); return;
     }
-    if (this.panel() === 'transferir' && this.formTransferencia.invalid) { this.error.set('Selecciona la oficina y el responsable de destino.'); return; }
+    if (this.panel() === 'transferir') {
+      this.cambiarOficina(true);
+      if (this.formTransferencia.invalid) { this.error.set('Selecciona la oficina y el responsable de destino.'); return; }
+    }
     const transferir = this.panel() === 'transferir'; this.ocupado.set(true);
     this.http.put<Asignacion>(base + (transferir ? '/transferencia' : '/aprobacion'),
       transferir ? this.formTransferencia.getRawValue() : null, opciones).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({

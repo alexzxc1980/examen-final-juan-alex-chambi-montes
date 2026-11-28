@@ -24,7 +24,16 @@
                 <label class="fila">AUXILIAR:<input formControlName="auxiliar" list="auxiliares-activo" maxlength="50" required></label>
                 <datalist id="auxiliares-activo">@for (auxiliar of auxiliares(form.controls.grupo.value); track auxiliar) { <option [value]="auxiliar"></option> }</datalist>
                 <div class="fila"><label for="oficina-activo">OFICINA:</label><div class="selector-catalogo"><select id="oficina-activo" formControlName="oficinaId" (change)="cambiarOficina()"><option [ngValue]="0" disabled>Selecciona una oficina</option>@for (o of oficinas(); track o.id) { <option [ngValue]="o.id">{{ o.nombre }}</option> }</select><button type="button" title="Administrar oficinas" aria-label="Administrar oficinas" (click)="abrirPanel('oficinas')">…</button></div></div>
-                <div class="fila"><label for="responsable-activo">RESPONSABLE:</label><div class="selector-catalogo"><select id="responsable-activo" formControlName="responsableId"><option [ngValue]="0" disabled>Selecciona un responsable</option>@for (r of responsablesDe(form.controls.oficinaId.value); track r.id) { <option [ngValue]="r.id">{{ r.nombre }}</option> }</select><button type="button" title="Administrar responsables" aria-label="Administrar responsables" (click)="abrirPanel('responsables')">…</button></div></div>
+                <div class="fila"><label for="responsable-activo">RESPONSABLE:</label><div class="selector-catalogo">@if (modo() === 'ver') {
+                    <input id="responsable-activo" [value]="seleccionado()?.responsable ?? ''" readonly>
+                  } @else {
+                    @let oficina = form.controls.oficinaId.value;
+                    @let disponibles = responsablesDe(oficina);
+                    <select id="responsable-activo" formControlName="responsableId">
+                      <option [ngValue]="0" disabled>{{ oficina && !disponibles.length ? 'Sin responsables en esta oficina' : 'Selecciona un responsable' }}</option>
+                      @for (r of disponibles; track r.id) { <option [ngValue]="r.id">{{ r.nombre }}</option> }
+                    </select>
+                  }<button type="button" title="Administrar responsables" aria-label="Administrar responsables" (click)="abrirPanel('responsables')">…</button></div></div>
                 <label class="fila">ESTADO ACTIVO:<select formControlName="estadoActivo"><option>Bueno</option><option>Regular</option><option>Malo</option></select></label>
                 <label class="fila observaciones">OBSERVACIONES:<textarea formControlName="observaciones" maxlength="4000" rows="3"></textarea></label>
               </div>
@@ -105,7 +114,7 @@
         @if (vista === 'buscar') {
           <form [formGroup]="filtros" (ngSubmit)="actualizar()" class="busqueda">
             <h4>SELECCIÓN DE CRITERIO DE BÚSQUEDA</h4>
-            <div class="criterios"><label>Grupo contable<select formControlName="grupo"><option value="">Todos</option>@for (g of grupos(); track g.codigo) { <option [value]="g.nombre">{{ g.nombre }}</option> }</select></label><label>Oficina<select formControlName="oficinaId"><option [ngValue]="0">Todas</option>@for (o of oficinas(); track o.id) { <option [ngValue]="o.id">{{ o.nombre }}</option> }</select></label><label>Responsable<select formControlName="responsableId"><option [ngValue]="0">Todos</option>@for (r of responsables(); track r.id) { <option [ngValue]="r.id">{{ r.nombre }}</option> }</select></label><label>Código<input formControlName="codigo" maxlength="15"></label></div>
+            <div class="criterios"><label>Grupo contable<select formControlName="grupo"><option value="">Todos</option>@for (g of grupos(); track g.codigo) { <option [value]="g.nombre">{{ g.nombre }}</option> }</select></label><label>Oficina<select formControlName="oficinaId" (change)="filtros.controls.responsableId.setValue(0)"><option [ngValue]="0">Todas</option>@for (o of oficinas(); track o.id) { <option [ngValue]="o.id">{{ o.nombre }}</option> }</select></label><label>Responsable<select formControlName="responsableId"><option [ngValue]="0">Todos</option>@for (r of (filtros.controls.oficinaId.value ? responsablesDe(filtros.controls.oficinaId.value) : responsables()); track r.id) { <option [ngValue]="r.id">{{ r.nombre }}</option> }</select></label><label>Código<input formControlName="codigo" maxlength="15"></label></div>
             <div class="criterios"><label>Auxiliar<select formControlName="auxiliar"><option value="">Todos</option>@for (auxiliar of auxiliares(); track auxiliar) { <option [value]="auxiliar">{{ auxiliar }}</option> }</select></label><label>Costo inicial<input type="number" min="0" step="0.01" formControlName="costo"></label><label>Estado registro<select formControlName="estado"><option value="">Todos</option><option>ELABORADO</option><option>APROBADO</option></select></label></div>
             <div class="acciones-dialogo"><button type="button" (click)="filtros.reset()">Limpiar</button><button type="submit" [disabled]="ocupado()">Buscar</button></div>
           </form>
@@ -115,7 +124,9 @@
         }
         @if (vista === 'transferir') {
           <p>Activo: <strong>{{ seleccionado()?.codigo }} · {{ seleccionado()?.descripcion }}</strong></p>
-          <form [formGroup]="formTransferencia" (ngSubmit)="confirmarAccion()"><div class="campos-modal"><label>Oficina de destino<select formControlName="oficinaId" (change)="cambiarOficina(true)"><option [ngValue]="0" disabled>Selecciona una oficina</option>@for (o of oficinas(); track o.id) { <option [ngValue]="o.id">{{ o.nombre }}</option> }</select></label><label>Responsable de destino<select formControlName="responsableId"><option [ngValue]="0" disabled>Selecciona un responsable</option>@for (r of responsablesDe(formTransferencia.controls.oficinaId.value); track r.id) { <option [ngValue]="r.id">{{ r.nombre }}</option> }</select></label></div><div class="acciones-dialogo"><button type="submit" class="boton-pie" [disabled]="ocupado() || formTransferencia.invalid">Guardar transferencia</button><button type="button" (click)="cerrarPanel()" [disabled]="ocupado()">Cancelar</button></div></form>
+          <form [formGroup]="formTransferencia" (ngSubmit)="confirmarAccion()"><div class="campos-modal"><label>Oficina de destino<select formControlName="oficinaId" (change)="cambiarOficina(true)"><option [ngValue]="0" disabled>Selecciona una oficina</option>@for (o of oficinas(); track o.id) { <option [ngValue]="o.id">{{ o.nombre }}</option> }</select></label>@let oficinaDestino = formTransferencia.controls.oficinaId.value;
+            @let disponibles = responsablesDe(oficinaDestino);
+            <label>Responsable de destino<select formControlName="responsableId"><option [ngValue]="0" disabled>{{ oficinaDestino && !disponibles.length ? 'Sin responsables en esta oficina' : 'Selecciona un responsable' }}</option>@for (r of disponibles; track r.id) { <option [ngValue]="r.id">{{ r.nombre }}</option> }</select></label></div><div class="acciones-dialogo"><button type="submit" class="boton-pie" [disabled]="ocupado() || formTransferencia.invalid">Guardar transferencia</button><button type="button" (click)="cerrarPanel()" [disabled]="ocupado()">Cancelar</button></div></form>
         }
         @if (vista === 'aprobar' || vista === 'eliminar') {
           <p>¿{{ vista === 'aprobar' ? 'Aprobar' : 'Eliminar' }} el activo <strong>{{ seleccionado()?.codigo }}</strong>?</p>

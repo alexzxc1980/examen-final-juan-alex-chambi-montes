@@ -4,8 +4,16 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { AsignacionPage } from './asignacion-page';
 
-const oficinas = [{ id: 1, nombre: 'Laboratorio de Sistemas' }, { id: 2, nombre: 'Sala de computación' }];
-const responsables = [{ id: 1, nombre: 'Ana Pérez', cargo: 'Docente' }, { id: 2, nombre: 'Luis Rojas', cargo: 'Encargado' }];
+const oficinas = [
+  { id: 1, nombre: 'Laboratorio de Sistemas' },
+  { id: 2, nombre: 'Sala de computación' },
+  { id: 3, nombre: 'Biblioteca' },
+];
+const responsables = [
+  { id: 1, nombre: 'Ana Pérez', cargo: 'Docente', oficinaId: 1 },
+  { id: 2, nombre: 'Luis Rojas', cargo: 'Encargado', oficinaId: 2 },
+  { id: 3, nombre: 'Eva Soto', cargo: 'Técnica', oficinaId: null },
+];
 const grupos = [{ codigo: 2, nombre: 'MUEBLES Y ENSERES DE OFICINA', depreciar: true, actualizar: true }];
 const primero = {
   codigo: 'PROY-001', descripcion: 'Proyector de aula', oficinaId: 1, responsableId: 1,
@@ -106,7 +114,17 @@ describe('AsignacionPage: operaciones de activos', () => {
   it('transferir envía solo la nueva asignación y conserva los datos del activo', () => {
     page['abrirPanel']('transferir');
     expect(page['formTransferencia'].getRawValue()).toEqual({ oficinaId: 1, responsableId: 1 });
-    page['formTransferencia'].setValue({ oficinaId: 2, responsableId: 2 });
+    fixture.detectChanges();
+    const oficina = lista('[role=dialog] select[formControlName="oficinaId"]');
+    const responsable = lista('[role=dialog] select[formControlName="responsableId"]');
+    elegir(oficina, 'Biblioteca');
+    expect(page['formTransferencia'].controls.responsableId.value).toBe(0);
+    expect(opciones(responsable)).toEqual([]);
+    expect(responsable.options[0].text).toContain('Sin responsables');
+    expect(page['formTransferencia'].invalid).toBe(true);
+    elegir(oficina, 'Sala de computación');
+    expect(opciones(responsable)).toEqual(['Luis Rojas']);
+    elegir(responsable, 'Luis Rojas');
     http.expectNone(r => r.method !== 'GET');
     page['confirmarAccion']();
     const request = http.expectOne({ method: 'PUT', url: '/api/activos/PROY-001/transferencia' });
@@ -121,6 +139,82 @@ describe('AsignacionPage: operaciones de activos', () => {
       costoInicial: primero.costoInicial, fechaIncorporacion: primero.fechaIncorporacion,
     });
     expect(page['panel']()).toBeNull();
+  });
+
+  it('al crear sólo se pueden elegir responsables de la oficina seleccionada', () => {
+    page['nuevo']();
+    fixture.detectChanges();
+    const oficina = lista('#oficina-activo');
+    const responsable = lista('#responsable-activo');
+    expect(opciones(responsable)).toEqual([]);
+
+    elegir(oficina, 'Laboratorio de Sistemas');
+    expect(opciones(responsable)).toEqual(['Ana Pérez']);
+    elegir(responsable, 'Ana Pérez');
+    expect(page['form'].controls.responsableId.value).toBe(1);
+
+    elegir(oficina, 'Biblioteca');
+    expect(opciones(responsable)).toEqual([]);
+    expect(responsable.options[0].text).toContain('Sin responsables');
+    expect(page['form'].controls.responsableId.value).toBe(0);
+    expect(page['form'].controls.responsableId.invalid).toBe(true);
+
+    elegir(oficina, 'Sala de computación');
+    expect(opciones(responsable)).toEqual(['Luis Rojas']);
+    elegir(responsable, 'Luis Rojas');
+    expect(page['form'].getRawValue()).toMatchObject({ oficinaId: 2, responsableId: 2 });
+    http.expectNone(r => r.method !== 'GET');
+  });
+
+  it.each(['Modificar', 'Duplicar', 'Transferir'])(
+    '%s exige corregir un responsable histórico sin oficina antes de guardar',
+    accion => {
+      const antiguo = { ...primero, responsableId: 3, responsable: 'Eva Soto', cargo: 'Técnica' };
+      page['actualizar']();
+      cargar([antiguo, segundo]);
+      const lectura: HTMLInputElement = fixture.nativeElement.querySelector('#responsable-activo');
+      expect(lectura.readOnly).toBe(true);
+      expect(lectura.value).toBe('Eva Soto');
+
+      const botones: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('.barra-acciones button'));
+      const boton = botones.find(b => b.textContent.trim() === accion);
+      expect(boton).toBeDefined();
+      boton!.click();
+      fixture.detectChanges();
+
+      const transferencia = accion === 'Transferir';
+      const formulario = transferencia ? page['formTransferencia'] : page['form'];
+      const responsable = lista(transferencia ? '[role=dialog] select[formControlName="responsableId"]' : '#responsable-activo');
+      expect(opciones(responsable)).toEqual(['Ana Pérez']);
+      expect(formulario.controls.oficinaId.value).toBe(1);
+      expect(formulario.controls.responsableId.value).toBe(0);
+      expect(formulario.invalid).toBe(true);
+      if (transferencia) page['confirmarAccion']();
+      else page['guardar']();
+      http.expectNone(r => r.method !== 'GET');
+
+      elegir(responsable, 'Ana Pérez');
+      expect(formulario.controls.responsableId.value).toBe(1);
+      expect(formulario.valid).toBe(true);
+    },
+  );
+
+  it('Buscar filtra los responsables por oficina y recupera el catálogo completo al elegir Todas', () => {
+    page['abrirPanel']('buscar');
+    fixture.detectChanges();
+    const oficina = lista('.busqueda select[formControlName="oficinaId"]');
+    const responsable = lista('.busqueda select[formControlName="responsableId"]');
+    expect(opciones(responsable)).toEqual(['Ana Pérez', 'Luis Rojas', 'Eva Soto']);
+
+    elegir(oficina, 'Sala de computación');
+    expect(opciones(responsable)).toEqual(['Luis Rojas']);
+    elegir(responsable, 'Luis Rojas');
+    elegir(oficina, 'Biblioteca');
+    expect(page['filtros'].controls.responsableId.value).toBe(0);
+    expect(opciones(responsable)).toEqual([]);
+    elegir(oficina, 'Todas');
+    expect(opciones(responsable)).toEqual(['Ana Pérez', 'Luis Rojas', 'Eva Soto']);
+    http.expectNone(r => r.method !== 'GET');
   });
 
   it('aprobar requiere confirmación y bloquea la edición del registro aprobado', () => {
@@ -211,6 +305,24 @@ describe('AsignacionPage: operaciones de activos', () => {
     expect(page['modo']()).toBe('ver');
     expect(page['seleccionado']()?.revision).toBe(10);
   });
+
+  function lista(selector: string): HTMLSelectElement {
+    const select = fixture.nativeElement.querySelector(selector) as HTMLSelectElement | null;
+    expect(select, selector).not.toBeNull();
+    return select!;
+  }
+
+  function opciones(select: HTMLSelectElement): string[] {
+    return Array.from(select.options).slice(1).map(opcion => opcion.text);
+  }
+
+  function elegir(select: HTMLSelectElement, nombre: string): void {
+    const opcion = Array.from(select.options).find(item => item.text === nombre);
+    expect(opcion, nombre).toBeDefined();
+    select.value = opcion!.value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+  }
 
   function valorar(): void {
     http.match(r => r.method === 'GET' && r.url.endsWith('/valoracion')).forEach(r => r.flush({
