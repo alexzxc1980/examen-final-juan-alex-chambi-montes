@@ -8,7 +8,7 @@ import java.util.List;
 
 @Component
 public class Grupos {
-    public record Grupo(int codigo, String nombre, boolean depreciar, boolean actualizar) { }
+    public record Grupo(int codigo, String nombre, boolean depreciar, boolean actualizar, int vidaUtil, String observaciones) { }
     private final List<Grupo> grupos;
 
     public Grupos(ObjectMapper json) throws IOException {

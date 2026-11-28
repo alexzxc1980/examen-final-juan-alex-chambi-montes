@@ -87,7 +87,7 @@ export class ReportesPage {
     if (this.ocupado()) return;
     this.ocupado.set(true); this.error.set('');
     forkJoin({ activos: this.http.get('/api/activos'), oficinas: this.http.get('/api/oficinas'),
-      responsables: this.http.get('/api/responsables'), grupos: this.http.get('/api/grupos') })
+      responsables: this.http.get('/api/responsables'), grupos: this.http.get('/api/grupos'), auxiliares: this.http.get('/api/auxiliares') })
       .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: datos => {
           this.descargar(JSON.stringify({ fecha: new Date().toISOString(), ...datos }, null, 2), 'respaldo-activos-final.json', 'application/json');

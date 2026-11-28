@@ -1,0 +1,103 @@
+<section class="ventana" aria-label="Oficinas y responsables" [attr.aria-busy]="ocupado()">
+  <div class="titulo-ventana">OFICINA</div>
+  <header class="banda">
+    <div><strong>UNIDAD:</strong> {{ sesion()?.unidad?.codigo ?? '1' }}<br>{{ sesion()?.unidad?.nombre ?? 'Examen final SIS-414' }}</div>
+    <h2>OFICINA</h2>
+  </header>
+
+  <div class="contenido">
+    <div class="cabecera">
+      <label for="nombre-oficina">Oficina</label>
+      <div class="identidad">
+        <output aria-label="Código de oficina">{{ edicion() === 'nuevaOficina' ? 'Auto' : oficinaId() ?? '—' }}</output>
+        @if (editandoOficina()) {
+          <input id="nombre-oficina" [formControl]="formOficina.controls.nombre" maxlength="65" [readOnly]="ocupado()" autocomplete="off">
+        } @else {
+          <select id="nombre-oficina" [disabled]="bloqueado()" (change)="cambiarOficina($any($event.target).value)">
+            @if (!oficinas().length && !sinOficina()) { <option>No hay oficinas</option> }
+            @for (o of oficinas(); track o.id) { <option [value]="o.id" [selected]="o.id === oficinaId()">{{ o.nombre }}</option> }
+            @if (sinOficina()) { <option value="" [selected]="oficinaId() === null">Sin oficina</option> }
+          </select>
+        }
+      </div>
+      <label for="observacion-oficina">Observación</label>
+      @if (editandoOficina()) {
+        <textarea id="observacion-oficina" [formControl]="formOficina.controls.observacion" maxlength="4000" [readOnly]="ocupado()" rows="2"></textarea>
+      } @else {
+        <textarea id="observacion-oficina" [value]="oficina()?.observacion ?? ''" readonly rows="2"></textarea>
+      }
+      <div class="acciones-cabecera" role="group" aria-label="Acciones de oficina">
+        <button type="button" (click)="editarOficina(true)" [disabled]="bloqueado()" aria-label="Nueva oficina">Nuevo</button>
+        <button type="button" (click)="editarOficina(false)" [disabled]="bloqueado() || !oficina()" aria-label="Modificar oficina">Modificar</button>
+        <button type="button" (click)="confirmarBaja('oficina')" [disabled]="bloqueado() || !oficina()" aria-label="Eliminar oficina">Eliminar</button>
+      </div>
+    </div>
+
+    @if (error()) { <p class="error" role="alert">{{ error() }} @if (!cargado()) { <button type="button" (click)="cargar()" [disabled]="ocupado()">Reintentar</button> }</p> }
+    @if (aviso()) { <p class="aviso" role="status">{{ aviso() }}</p> }
+    @if (baja()) {
+      <div class="confirmacion" role="alert">
+        <span>¿Eliminar {{ baja() === 'oficina' ? 'la oficina' : 'al responsable' }} <strong>{{ baja() === 'oficina' ? oficina()?.nombre : responsable()?.nombre }}</strong>?</span>
+        <button type="button" (click)="eliminar()" [disabled]="ocupado()">Sí, eliminar</button>
+        <button type="button" (click)="deshacer()" [disabled]="ocupado()">Cancelar</button>
+      </div>
+    }
+    @if (editandoPersona() && oficinaId() === null) {
+      <label class="destino">Asignar a oficina
+        <select [formControl]="formPersona.controls.oficinaId" aria-label="Asignar a oficina">
+          <option [ngValue]="0" disabled>Selecciona una oficina</option>
+          @for (o of oficinas(); track o.id) { <option [ngValue]="o.id">{{ o.nombre }}</option> }
+        </select>
+      </label>
+    }
+
+    <div class="grilla">
+      <table aria-label="Responsables de la oficina">
+        <colgroup><col class="col-id"><col class="col-nombre"><col class="col-cargo"><col class="col-ci"></colgroup>
+        <thead><tr><th scope="col">Cód.</th><th scope="col">Responsable</th><th scope="col">Cargo</th><th scope="col">CI</th></tr></thead>
+        <tbody>
+          @for (r of filas(); track r.id; let i = $index) {
+            <tr [attr.id]="'responsable-' + r.id" [class.seleccionado]="r.id === responsableId()"
+                (click)="irA(i)">
+              <td><button class="codigo" type="button" [attr.aria-label]="'Seleccionar ' + r.nombre" [disabled]="bloqueado()" (keydown.arrowdown)="$event.preventDefault(); irA(i + 1)" (keydown.arrowup)="$event.preventDefault(); irA(i - 1)">{{ r.id }}</button></td>
+              @if (edicion() === 'editarResponsable' && r.id === responsableId()) {
+                <td><input aria-label="Nombre del responsable" [formControl]="formPersona.controls.nombre" maxlength="35" [readOnly]="ocupado()"></td>
+                <td><input aria-label="Cargo" [formControl]="formPersona.controls.cargo" maxlength="35" [readOnly]="ocupado()"></td>
+                <td><input aria-label="CI" [formControl]="formPersona.controls.ci" maxlength="20" [readOnly]="ocupado()"></td>
+              } @else {
+                <td>{{ r.nombre }}</td><td>{{ r.cargo }}</td><td>{{ r.ci }}</td>
+              }
+            </tr>
+          }
+          @if (edicion() === 'nuevoResponsable') {
+            <tr class="seleccionado">
+              <td>Auto</td>
+              <td><input aria-label="Nombre del responsable" [formControl]="formPersona.controls.nombre" maxlength="35" [readOnly]="ocupado()"></td>
+              <td><input aria-label="Cargo" [formControl]="formPersona.controls.cargo" maxlength="35" [readOnly]="ocupado()"></td>
+              <td><input aria-label="CI" [formControl]="formPersona.controls.ci" maxlength="20" [readOnly]="ocupado()"></td>
+            </tr>
+          } @else if (!filas().length) {
+            <tr class="vacia"><td colspan="4">{{ ocupado() ? 'Cargando…' : 'Sin responsables registrados.' }}</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <footer>
+      <nav aria-label="Navegación de responsables">
+        <button type="button" (click)="irA(0)" [disabled]="bloqueado() || indice() <= 0">Primero</button>
+        <button type="button" (click)="irA(indice() - 1)" [disabled]="bloqueado() || indice() <= 0">Anterior</button>
+        <button type="button" (click)="irA(indice() + 1)" [disabled]="bloqueado() || indice() >= filas().length - 1">Siguiente</button>
+        <button type="button" (click)="irA(filas().length - 1)" [disabled]="bloqueado() || indice() >= filas().length - 1">Último</button>
+      </nav>
+      <div class="acciones-pie" role="group" aria-label="Operaciones de responsables">
+        <button type="button" (click)="editarPersona(true)" [disabled]="bloqueado() || !oficina()" aria-label="Nuevo responsable">Nuevo</button>
+        <button type="button" (click)="editarPersona(false)" [disabled]="bloqueado() || !responsable()" aria-label="Modificar responsable">Modificar</button>
+        <button type="button" (click)="confirmarBaja('responsable')" [disabled]="bloqueado() || !responsable()" aria-label="Eliminar responsable">Eliminar</button>
+        <button type="button" (click)="guardar()" [disabled]="ocupado() || !edicion()">Guardar</button>
+        <button type="button" (click)="deshacer()" [disabled]="ocupado() || !edicion()">Deshacer</button>
+      </div>
+      <div><button class="salir" type="button" (click)="salir()" [disabled]="ocupado()">Salir</button></div>
+    </footer>
+  </div>
+</section>

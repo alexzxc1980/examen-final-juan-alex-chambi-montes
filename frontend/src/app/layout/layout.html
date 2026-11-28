@@ -35,10 +35,10 @@
         <button
           type="button"
           class="menu-btn"
-          [class.active]="active() === item.label"
+          [class.active]="!!item.ruta && rutaActual() === item.ruta"
           [disabled]="item.disabled"
           [attr.title]="item.disabled ? 'No disponible' : null"
-          [attr.aria-current]="active() === item.label ? 'page' : null"
+          [attr.aria-current]="!!item.ruta && rutaActual() === item.ruta ? 'page' : null"
           (click)="select(item)"
         >
           <span class="menu-btn-inner">{{ item.label.slice(0, item.mnemonic) }}<u>{{ item.label[item.mnemonic] }}</u>{{ item.label.slice(item.mnemonic + 1) }}</span>

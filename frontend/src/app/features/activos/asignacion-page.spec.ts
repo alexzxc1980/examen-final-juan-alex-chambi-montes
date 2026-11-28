@@ -226,6 +226,7 @@ describe('AsignacionPage: operaciones de activos', () => {
     http.expectOne('/api/oficinas').flush(oficinas);
     http.expectOne('/api/responsables').flush(responsables);
     http.expectOne('/api/grupos').flush(grupos);
+    http.expectOne('/api/auxiliares').flush([{ codigo: 1, grupoCodigo: 2, nombre: 'PROYECTOR' }]);
     valorar();
     fixture.detectChanges();
   }

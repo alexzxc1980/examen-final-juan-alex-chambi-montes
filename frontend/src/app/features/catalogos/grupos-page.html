@@ -1,0 +1,85 @@
+<section class="ventana" aria-labelledby="titulo-grupos">
+  <div class="titulo-ventana">GRUPOS CONTABLES</div>
+  <header class="banda">
+    <div>UNIDAD: {{ sesion()?.unidad?.codigo ?? '1' }}<br>{{ sesion()?.unidad?.nombre ?? 'Examen final SIS-414' }}</div>
+    <h2 id="titulo-grupos">GRUPO CONTABLE</h2>
+  </header>
+
+  <div class="contenido" [attr.aria-busy]="ocupado()">
+    <div class="datos">
+      <label for="codigo-grupo">Grupo</label>
+      <input id="codigo-grupo" class="numero" [value]="grupo()?.codigo ?? ''" readonly>
+      <label for="nombre-grupo">Nombre</label>
+      <select id="nombre-grupo" [value]="grupo()?.codigo ?? ''"
+          [disabled]="ocupado() || !!edicion() || confirmarBaja()" (change)="cambiarGrupo($event)">
+        @for (opcion of grupos(); track opcion.codigo) {
+          <option [value]="opcion.codigo" [selected]="opcion.codigo === grupo()?.codigo">{{ opcion.nombre }}</option>
+        }
+      </select>
+      <label for="vida-grupo">Vida útil</label>
+      <input id="vida-grupo" class="numero" [value]="grupo()?.vidaUtil ?? '—'" readonly>
+      <label for="observaciones-grupo">Observaciones</label>
+      <textarea id="observaciones-grupo" [value]="grupo()?.observaciones ?? ''" readonly rows="3"></textarea>
+      <div class="reglas">
+        <label>Deprecia <input type="checkbox" [checked]="grupo()?.depreciar" disabled></label>
+        <label>Actualiza <input type="checkbox" [checked]="grupo()?.actualizar" disabled></label>
+      </div>
+    </div>
+
+    <div class="grilla" aria-label="Auxiliares del grupo">
+      <table aria-label="Auxiliares del grupo seleccionado">
+        <colgroup><col class="codigo"><col></colgroup>
+        <thead><tr><th scope="col">CÓDIGO</th><th scope="col">NOMBRE AUXILIAR</th></tr></thead>
+        <tbody>
+          @for (aux of auxiliares(); track aux.codigo) {
+            <tr [class.seleccionada]="seleccionado() === aux.codigo && edicion() !== 'nuevo'"
+                (click)="seleccionar(aux.codigo)">
+              <td>{{ aux.codigo }}</td>
+              <td>
+                @if (edicion() === 'modificar' && seleccionado() === aux.codigo) {
+                  <input #editorNombre class="editor" aria-label="Nombre auxiliar" [formControl]="nombre" maxlength="50"
+                      (keydown.enter)="guardar()" (keydown.escape)="deshacer()" [readOnly]="ocupado()">
+                } @else {
+                  <button class="celda" type="button" [attr.aria-label]="'Seleccionar ' + aux.nombre"
+                      [attr.aria-pressed]="seleccionado() === aux.codigo" [disabled]="!!edicion() || ocupado() || confirmarBaja()">
+                    {{ aux.nombre }}
+                  </button>
+                }
+              </td>
+            </tr>
+          }
+          @if (edicion() === 'nuevo') {
+            <tr class="seleccionada">
+              <td aria-label="Código automático">Auto.</td>
+              <td><input #editorNombre class="editor" aria-label="Nombre auxiliar" [formControl]="nombre" maxlength="50"
+                  (keydown.enter)="guardar()" (keydown.escape)="deshacer()" [readOnly]="ocupado()"></td>
+            </tr>
+          }
+          @for (fila of filasVacias(); track fila) { <tr aria-hidden="true"><td>&nbsp;</td><td></td></tr> }
+        </tbody>
+      </table>
+    </div>
+
+    @if (error()) {
+      <p role="alert" class="error">{{ error() }}
+        @if (!disponible() && !ocupado()) { <button type="button" (click)="reintentar()">Reintentar</button> }
+      </p>
+    }
+    @if (aviso()) { <p role="status" class="mensaje">{{ aviso() }}</p> }
+    @if (confirmarBaja()) {
+      <div class="confirmacion" role="alertdialog" aria-labelledby="confirmar-eliminar">
+        <p id="confirmar-eliminar">¿Eliminar el auxiliar {{ seleccionado() }} de {{ grupo()?.nombre }}?</p>
+        <button type="button" (click)="eliminar()" [disabled]="ocupado()">Sí, eliminar</button>
+        <button type="button" (click)="confirmarBaja.set(false)" [disabled]="ocupado()">Cancelar</button>
+      </div>
+    }
+    <footer>
+      <button type="button" (click)="iniciarEdicion('nuevo')" [disabled]="ocupado() || !disponible() || !!edicion() || confirmarBaja()">Nuevo</button>
+      <button type="button" (click)="iniciarEdicion('modificar')" [disabled]="ocupado() || seleccionado() == null || !!edicion() || confirmarBaja()">Modificar</button>
+      <button type="button" (click)="guardar()" [disabled]="ocupado() || !edicion()">Guardar</button>
+      <button type="button" (click)="confirmarBaja.set(true)" [disabled]="ocupado() || seleccionado() == null || !!edicion() || confirmarBaja()">Eliminar</button>
+      <button type="button" (click)="deshacer()" [disabled]="ocupado() || !edicion()">Deshacer</button>
+      <button type="button" (click)="salir()" [disabled]="ocupado()">Salir</button>
+    </footer>
+  </div>
+</section>

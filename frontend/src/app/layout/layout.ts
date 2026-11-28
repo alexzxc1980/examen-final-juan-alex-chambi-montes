@@ -9,6 +9,7 @@ interface MenuItem {
   mnemonic: number;
   action?: 'logout';
   disabled?: boolean;
+  ruta?: string;
 }
 
 @Component({
@@ -24,7 +25,9 @@ export class Layout {
   protected readonly session = this.auth.session;
   protected readonly sidebarOpen = signal(false);
   protected readonly aboutOpen = signal(false);
-  protected readonly active = signal<string | null>(null);
+  protected rutaActual(): string | undefined {
+    return this.router.lastSuccessfulNavigation()?.finalUrl?.toString();
+  }
 
   private static readonly THEMES = [
     '1.PNG',
@@ -45,13 +48,13 @@ export class Layout {
   }')`;
 
   protected readonly menu: MenuItem[] = [
-    { label: 'Activos Fijos', mnemonic: 0 },
-    { label: 'Grupos y Auxiliares', mnemonic: 0 },
-    { label: 'Oficinas y Responsables', mnemonic: 0 },
-    { label: 'Generar Reportes', mnemonic: 8 },
+    { label: 'Activos Fijos', ruta: '/activos/asignacion', mnemonic: 0 },
+    { label: 'Grupos y Auxiliares', ruta: '/catalogos/grupos', mnemonic: 0 },
+    { label: 'Oficinas y Responsables', ruta: '/catalogos/oficinas', mnemonic: 0 },
+    { label: 'Generar Reportes', ruta: '/activos/reportes', mnemonic: 8 },
     { label: 'Administradores', mnemonic: 1, disabled: true },
     { label: 'Iniciar sesión', mnemonic: 0, action: 'logout' },
-    { label: 'Respaldos BD', mnemonic: 10 },
+    { label: 'Respaldos BD', ruta: '/activos/reportes?respaldo=1', mnemonic: 10 },
     { label: 'Administrar Unidad', mnemonic: 1, disabled: true },
     { label: 'Localizacion BD', mnemonic: 0, disabled: true },
   ];
@@ -67,19 +70,10 @@ export class Layout {
       return;
     }
 
-    this.active.set(item.label);
-    this.sidebarOpen.set(false);
-
-    if (item.label === 'Activos Fijos') {
-      this.router.navigateByUrl('/activos/asignacion');
-    } else if (item.label === 'Grupos y Auxiliares') {
-      this.router.navigate(['/activos/asignacion'], { queryParams: { panel: 'grupos' } });
-    } else if (item.label === 'Oficinas y Responsables') {
-      this.router.navigate(['/activos/asignacion'], { queryParams: { panel: 'oficinas' } });
-    } else if (item.label === 'Generar Reportes') {
-      this.router.navigateByUrl('/activos/reportes');
-    } else if (item.label === 'Respaldos BD') {
-      this.router.navigate(['/activos/reportes'], { queryParams: { respaldo: '1' } });
+    if (item.ruta) {
+      this.router.navigateByUrl(item.ruta).then(navego => {
+        if (navego) this.sidebarOpen.set(false);
+      });
     }
   }
   protected logout(): void {

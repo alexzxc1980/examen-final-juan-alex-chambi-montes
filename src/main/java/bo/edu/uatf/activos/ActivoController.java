@@ -27,6 +27,7 @@ public class ActivoController {
     private final JdbcClient jdbc;
     private final Grupos grupos;
     private final Validator validator;
+    private final Auxiliares auxiliares;
     private static final String CONSULTA = """
             SELECT a.codigo, a.descripcion, o.nombre AS oficina, r.nombre AS responsable,
                    r.cargo, a.codigo_adicional, a.fecha_incorporacion, a.grupo, a.auxiliar,
@@ -39,10 +40,11 @@ public class ActivoController {
             LEFT JOIN examen_final.responsable r ON r.id = a.responsable_id
             """;
 
-    public ActivoController(JdbcClient jdbc, Grupos grupos, Validator validator) {
+    public ActivoController(JdbcClient jdbc, Grupos grupos, Validator validator, Auxiliares auxiliares) {
         this.jdbc = jdbc;
         this.grupos = grupos;
         this.validator = validator;
+        this.auxiliares = auxiliares;
     }
 
     @GetMapping
@@ -62,6 +64,7 @@ public class ActivoController {
     @Transactional
     @Operation(summary = "Nuevo: registrar un activo en estado ELABORADO")
     public ResponseEntity<Asignacion> crear(@Valid @RequestBody Activo activo) {
+        auxiliares.bloquear();
         validar(activo);
         var p = parametros(activo);
         var columnas = String.join(", ", p.keySet());
@@ -78,6 +81,7 @@ public class ActivoController {
     @Operation(summary = "Modificar: actualizar los datos de un activo elaborado")
     public Asignacion modificar(@PathVariable String codigo, @Valid @RequestBody Activo activo,
             @Parameter(hidden = true) @RequestHeader(value = "If-Match", required = false) String revision) {
+        auxiliares.bloquear();
         editable(obtener(codigo, true), revision);
         if (!codigo.equals(activo.codigo())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "El código de la URL y del cuerpo deben coincidir");
@@ -178,13 +182,13 @@ public class ActivoController {
     }
 
     private void validarAsignacion(Integer oficina, Integer responsable) {
-        if (!jdbc.sql("SELECT EXISTS (SELECT 1 FROM examen_final.oficina WHERE id = :id)")
+        if (!jdbc.sql("SELECT EXISTS (SELECT 1 FROM examen_final.oficina WHERE id = :id FOR KEY SHARE)")
                 .param("id", oficina).query(Boolean.class).single()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No existe la oficina indicada");
         }
-        if (!jdbc.sql("SELECT EXISTS (SELECT 1 FROM examen_final.responsable WHERE id = :id)")
-                .param("id", responsable).query(Boolean.class).single()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No existe el responsable indicado");
+        if (!jdbc.sql("SELECT EXISTS (SELECT 1 FROM examen_final.responsable WHERE id = :id AND (oficina_id IS NULL OR oficina_id = :destino) FOR KEY SHARE)")
+                .param("id", responsable).param("destino", oficina).query(Boolean.class).single()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El responsable no existe o pertenece a otra oficina");
         }
     }
 
@@ -197,7 +201,7 @@ public class ActivoController {
         p.put("codigo_adicional", a.codigoAdicional());
         p.put("fecha_incorporacion", a.fechaIncorporacion());
         p.put("grupo", a.grupo().strip());
-        p.put("auxiliar", a.auxiliar().strip());
+        p.put("auxiliar", auxiliares.registrarSiFalta(a.grupo().strip(), a.auxiliar().strip()));
         p.put("estado_activo", a.estadoActivo());
         p.put("estado_registro", a.estadoRegistro());
         p.put("observaciones", a.observaciones());

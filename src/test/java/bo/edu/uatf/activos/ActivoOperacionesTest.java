@@ -32,7 +32,7 @@ class ActivoOperacionesTest {
         when(existe.single()).thenReturn(true);
         when(consulta.optional()).thenReturn(Optional.of(DatosPrueba.activo("ELABORADO", true, true, "0", null)));
         controller = new ActivoController(jdbc, new Grupos(new ObjectMapper()),
-                Validation.buildDefaultValidatorFactory().getValidator());
+                Validation.buildDefaultValidatorFactory().getValidator(), new Auxiliares(jdbc));
     }
 
     @Test

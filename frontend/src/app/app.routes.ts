@@ -1,6 +1,8 @@
 import { Routes } from '@angular/router';
 import { authGuard } from '@core/auth/auth.guard';
 import { Layout } from './layout/layout';
+import type { OficinasPage } from './features/catalogos/oficinas-page';
+import type { GruposPage } from './features/catalogos/grupos-page';
 import type { AsignacionPage } from './features/activos/asignacion-page';
 
 export const routes: Routes = [
@@ -25,6 +27,16 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/activos/asignacion-page')
             .then((m) => m.AsignacionPage),
+      },
+      {
+        path: 'catalogos/grupos',
+        canDeactivate: [(page: GruposPage) => page.puedeSalir()],
+        loadComponent: () => import('./features/catalogos/grupos-page').then(m => m.GruposPage),
+      },
+      {
+        path: 'catalogos/oficinas',
+        canDeactivate: [(page: OficinasPage) => page.puedeSalir()],
+        loadComponent: () => import('./features/catalogos/oficinas-page').then(m => m.OficinasPage),
       },
       {
         path: 'activos/reportes',
