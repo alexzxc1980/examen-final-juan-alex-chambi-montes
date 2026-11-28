@@ -39,6 +39,8 @@ ALTER TABLE examen_final.activo
     ADD COLUMN IF NOT EXISTS unidad VARCHAR(5),
     ADD COLUMN IF NOT EXISTS revision BIGINT NOT NULL DEFAULT 1;
 
+ALTER TABLE examen_final.activo ADD COLUMN IF NOT EXISTS indice_ufv_inicial NUMERIC(12,5);
+
 ALTER TABLE examen_final.activo ALTER COLUMN oficina_id DROP NOT NULL;
 ALTER TABLE examen_final.activo ALTER COLUMN responsable_id DROP NOT NULL;
 

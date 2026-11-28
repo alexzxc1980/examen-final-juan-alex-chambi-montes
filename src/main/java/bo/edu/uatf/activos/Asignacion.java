@@ -10,5 +10,6 @@ public record Asignacion(
         String observaciones, BigDecimal costoInicial, BigDecimal depreciacionInicial,
         BigDecimal vidaUtil, Boolean depreciar, Boolean actualizar,
         String rube, String organismoFinanciador, String numeroConvenio,
-        String entidad, String unidad, Integer oficinaId, Integer responsableId, Long revision) {
+        String entidad, String unidad, Integer oficinaId, Integer responsableId, Long revision,
+        BigDecimal indiceUfvInicial) {
 }

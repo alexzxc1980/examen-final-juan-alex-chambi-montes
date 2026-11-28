@@ -6,7 +6,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 @Controller
 public class PaginaController {
 
-    @GetMapping({"/login", "/home", "/activos/asignacion"})
+    @GetMapping({"/login", "/home", "/activos/asignacion", "/activos/reportes"})
     public String mostrar() {
         return "forward:/index.html";
     }

@@ -176,6 +176,8 @@
   box-shadow: inset 1px 1px #a0a0a0;
 }
 
+.menu-btn:disabled { opacity: .45; cursor: default; }
+
 .menu-btn:focus-visible {
   outline: none;
 }

@@ -26,5 +26,6 @@ public record Activo(
         @Size(max = 10) @Schema(example = "") String organismoFinanciador,
         @Size(max = 10) @Schema(example = "") String numeroConvenio,
         @NotBlank @Pattern(regexp = "0143") @Schema(example = "0143") String entidad,
-        @NotBlank @Pattern(regexp = "1") @Schema(example = "1") String unidad) {
+        @NotBlank @Pattern(regexp = "1") @Schema(example = "1") String unidad,
+        @Positive @Digits(integer = 7, fraction = 5) @Schema(description = "UFV de la fecha de incorporación; dejar vacío si no se conoce") BigDecimal indiceUfvInicial) {
 }

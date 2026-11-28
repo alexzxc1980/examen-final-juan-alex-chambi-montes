@@ -4,6 +4,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.Validator;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -11,6 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import java.net.URI;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 
@@ -20,21 +26,23 @@ import java.util.List;
 public class ActivoController {
     private final JdbcClient jdbc;
     private final Grupos grupos;
+    private final Validator validator;
     private static final String CONSULTA = """
             SELECT a.codigo, a.descripcion, o.nombre AS oficina, r.nombre AS responsable,
                    r.cargo, a.codigo_adicional, a.fecha_incorporacion, a.grupo, a.auxiliar,
                    a.estado_activo, a.estado_registro, a.observaciones, a.costo_inicial,
                    a.depreciacion_inicial, a.vida_util, a.depreciar, a.actualizar,
                    a.rube, a.organismo_financiador, a.numero_convenio, a.entidad, a.unidad,
-                   a.oficina_id, a.responsable_id, a.revision
+                   a.oficina_id, a.responsable_id, a.revision, a.indice_ufv_inicial
             FROM examen_final.activo a
             LEFT JOIN examen_final.oficina o ON o.id = a.oficina_id
             LEFT JOIN examen_final.responsable r ON r.id = a.responsable_id
             """;
 
-    public ActivoController(JdbcClient jdbc, Grupos grupos) {
+    public ActivoController(JdbcClient jdbc, Grupos grupos, Validator validator) {
         this.jdbc = jdbc;
         this.grupos = grupos;
+        this.validator = validator;
     }
 
     @GetMapping
@@ -91,6 +99,51 @@ public class ActivoController {
         return ResponseEntity.noContent().build();
     }
 
+    public record Transferencia(@NotNull @Positive Integer oficinaId, @NotNull @Positive Integer responsableId) {}
+
+    @PutMapping("/{codigo}/transferencia")
+    @Transactional
+    @Operation(summary = "Transferir: cambiar oficina y responsable", description = "Conserva los demás datos del activo elaborado o aprobado.")
+    public Asignacion transferir(@PathVariable String codigo, @Valid @RequestBody Transferencia destino,
+            @Parameter(hidden = true) @RequestHeader(value = "If-Match", required = false) String revision) {
+        var actual = obtener(codigo, true);
+        revisarRevision(actual, revision);
+        if (!"ELABORADO".equals(actual.estadoRegistro()) && !"APROBADO".equals(actual.estadoRegistro())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo se pueden transferir activos elaborados o aprobados");
+        }
+        validarAsignacion(destino.oficinaId(), destino.responsableId());
+        jdbc.sql("UPDATE examen_final.activo SET oficina_id = :oficina, responsable_id = :responsable, revision = revision + 1 WHERE codigo = :codigo")
+                .param("oficina", destino.oficinaId()).param("responsable", destino.responsableId()).param("codigo", codigo).update();
+        return obtener(codigo, false);
+    }
+
+    @PutMapping("/{codigo}/aprobacion")
+    @Transactional
+    @Operation(summary = "Aprobar: confirmar un activo elaborado", description = "Una vez aprobado, se puede consultar y transferir; no se puede modificar ni eliminar.")
+    public Asignacion aprobar(@PathVariable String codigo,
+            @Parameter(hidden = true) @RequestHeader(value = "If-Match", required = false) String revision) {
+        var actual = obtener(codigo, true);
+        editable(actual, revision);
+        var datos = new Activo(actual.codigo(), actual.descripcion(), actual.oficinaId(), actual.responsableId(),
+                actual.codigoAdicional(), actual.fechaIncorporacion(), actual.grupo(), actual.auxiliar(), actual.estadoActivo(),
+                actual.estadoRegistro(), actual.observaciones(), actual.costoInicial(), actual.depreciacionInicial(),
+                actual.vidaUtil(), actual.depreciar(), actual.actualizar(), actual.rube(), actual.organismoFinanciador(),
+                actual.numeroConvenio(), actual.entidad(), actual.unidad(), actual.indiceUfvInicial());
+        if (!validator.validate(datos).isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Completa los datos del activo antes de aprobarlo");
+        validar(datos);
+        jdbc.sql("UPDATE examen_final.activo SET estado_registro = 'APROBADO', revision = revision + 1 WHERE codigo = :codigo")
+                .param("codigo", codigo).update();
+        return obtener(codigo, false);
+    }
+
+    @GetMapping("/{codigo}/valoracion")
+    @Operation(summary = "Calcular valores a una fecha", description = "Valoración referencial del final: depreciación lineal por días/365 y residual de Bs 1 limitado al saldo inicial. La UFV se proporciona expresamente; no se consulta ni altera VSIAF de escritorio.")
+    public Valoracion valorar(@PathVariable String codigo,
+            @RequestParam(required = false) LocalDate fecha, @RequestParam(required = false) BigDecimal ufvActual) {
+        return Valoracion.calcular(obtener(codigo, false), fecha == null ? LocalDate.now(ZoneId.of("America/La_Paz")) : fecha, ufvActual);
+    }
+
     private Asignacion obtener(String codigo, boolean bloquear) {
         return jdbc.sql(CONSULTA + " WHERE a.codigo = :codigo" + (bloquear ? " FOR UPDATE OF a" : ""))
                 .param("codigo", codigo).query(Asignacion.class).optional()
@@ -98,11 +151,15 @@ public class ActivoController {
     }
 
     private void editable(Asignacion activo, String revision) {
+        revisarRevision(activo, revision);
+        if (!"ELABORADO".equals(activo.estadoRegistro())) throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Solo se pueden modificar o eliminar activos en estado ELABORADO");
+    }
+
+    private void revisarRevision(Asignacion activo, String revision) {
         if (revision != null && !revision.equals("\"" + activo.revision() + "\"")) {
             throw new ResponseStatusException(HttpStatus.PRECONDITION_FAILED, "El activo cambió; vuelve a consultar");
         }
-        if (!"ELABORADO".equals(activo.estadoRegistro())) throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "Solo se pueden modificar o eliminar activos en estado ELABORADO");
     }
 
     private void validar(Activo activo) {
@@ -117,12 +174,16 @@ public class ActivoController {
         if (activo.depreciacionInicial().compareTo(activo.costoInicial()) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La depreciación inicial no puede superar el costo");
         }
+        validarAsignacion(activo.oficinaId(), activo.responsableId());
+    }
+
+    private void validarAsignacion(Integer oficina, Integer responsable) {
         if (!jdbc.sql("SELECT EXISTS (SELECT 1 FROM examen_final.oficina WHERE id = :id)")
-                .param("id", activo.oficinaId()).query(Boolean.class).single()) {
+                .param("id", oficina).query(Boolean.class).single()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No existe la oficina indicada");
         }
         if (!jdbc.sql("SELECT EXISTS (SELECT 1 FROM examen_final.responsable WHERE id = :id)")
-                .param("id", activo.responsableId()).query(Boolean.class).single()) {
+                .param("id", responsable).query(Boolean.class).single()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No existe el responsable indicado");
         }
     }
@@ -150,6 +211,7 @@ public class ActivoController {
         p.put("numero_convenio", a.numeroConvenio());
         p.put("entidad", a.entidad());
         p.put("unidad", a.unidad());
+        p.put("indice_ufv_inicial", a.indiceUfvInicial());
         return p;
     }
 }

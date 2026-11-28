@@ -1,105 +1,142 @@
-<section>
-  <header><div><h2>Activos fijos</h2><p>Consulta y administra los activos de tu unidad.</p></div>
-    @if (modo() === 'ver') { <button type="button" (click)="nuevo()" [disabled]="ocupado() || !grupos().length">+ Nuevo activo</button> }
-  </header>
-  @if (error()) { <p role="alert">{{ error() }}</p> }
-  @if (mensaje()) { <p class="exito" role="status">{{ mensaje() }}</p> }
-  @if (modo() === 'ver') {
-    <form class="busqueda" (submit)="$event.preventDefault(); buscar()">
-      <label for="buscar-codigo">Código del activo</label>
-      <div><input id="buscar-codigo" [formControl]="codigo" placeholder="Ej.: PROY-001" maxlength="15" />
-        <button type="submit" [disabled]="ocupado()">Buscar</button>
-        <button type="button" class="secundario" (click)="actualizar()" [disabled]="ocupado()">Actualizar lista</button></div>
-    </form>
-    <div class="tabla"><table><caption>Activos registrados ({{ activos().length }})</caption>
-      <thead><tr><th>Código</th><th>Descripción</th><th>Oficina</th><th>Responsable</th><th>Estado</th><th></th></tr></thead>
-      <tbody>@for (a of activos(); track a.codigo) {
-        <tr [class.seleccionado]="seleccionado()?.codigo === a.codigo"><td>{{ a.codigo }}</td><td>{{ a.descripcion }}</td>
-          <td>{{ a.oficina }}</td><td>{{ a.responsable }}</td><td>{{ a.estadoRegistro }}</td>
-          <td><button type="button" class="secundario" (click)="ver(a)" [disabled]="ocupado()" [attr.aria-label]="'Ver ' + a.codigo">Ver</button></td></tr>
-      } @empty { <tr><td colspan="6">No hay activos registrados.</td></tr> }</tbody>
-    </table></div>
-    @if (seleccionado(); as a) {
-      <article>
-        <div class="titulo-ficha"><h3>{{ a.codigo }} · {{ a.descripcion }}</h3><span class="estado">{{ a.estadoRegistro }}</span></div>
-        <dl><div><dt>Oficina</dt><dd>{{ a.oficina }}</dd></div><div><dt>Responsable</dt><dd>{{ a.responsable }}</dd></div>
-          <div><dt>Cargo</dt><dd>{{ a.cargo }}</dd></div><div><dt>Fecha de incorporación</dt><dd>{{ a.fechaIncorporacion }}</dd></div>
-          <div><dt>Costo inicial (Bs)</dt><dd>{{ a.costoInicial }}</dd></div><div><dt>Estado del activo</dt><dd>{{ a.estadoActivo }}</dd></div>
-          <div><dt>Grupo contable</dt><dd>{{ a.grupo }}</dd></div></dl>
-        <details><summary>Ver otros datos registrados</summary><dl>
-          <div><dt>Tipo de activo (auxiliar)</dt><dd>{{ a.auxiliar }}</dd></div>
-          <div><dt>Código adicional</dt><dd>{{ a.codigoAdicional || '-' }}</dd></div><div><dt>Vida útil (años)</dt><dd>{{ a.vidaUtil }}</dd></div>
-          <div><dt>Depreciación inicial (Bs)</dt><dd>{{ a.depreciacionInicial }}</dd></div><div><dt>Depreciar / actualizar</dt><dd>{{ a.depreciar ? 'Sí' : 'No' }} / {{ a.actualizar ? 'Sí' : 'No' }}</dd></div>
-          <div><dt>RUBE</dt><dd>{{ a.rube || '-' }}</dd></div><div><dt>Organismo financiador</dt><dd>{{ a.organismoFinanciador || '-' }}</dd></div>
-          <div><dt>Número de convenio</dt><dd>{{ a.numeroConvenio || '-' }}</dd></div><div><dt>Entidad / unidad</dt><dd>{{ a.entidad }} / {{ a.unidad }}</dd></div>
-          <div class="ancho"><dt>Observaciones</dt><dd>{{ a.observaciones || '-' }}</dd></div>
-        </dl></details>
-        <div class="acciones"><button type="button" (click)="modificar()" [disabled]="ocupado() || a.estadoRegistro !== 'ELABORADO'">Modificar</button>
-          <button type="button" class="peligro" (click)="confirmarBorrado.set(true)" [disabled]="ocupado() || a.estadoRegistro !== 'ELABORADO'">Eliminar</button></div>
-        @if (confirmarBorrado()) { <div class="confirmacion" role="alert"><p>¿Eliminar el activo <strong>{{ a.codigo }}</strong>?</p>
-          <button type="button" class="peligro" (click)="eliminar()" [disabled]="ocupado()">Sí, eliminar</button>
-          <button type="button" class="secundario" (click)="confirmarBorrado.set(false)" [disabled]="ocupado()">Cancelar</button></div> }
-      </article>
-    }
-  } @else {
-    <h3>{{ modo() === 'nuevo' ? 'Registrar nuevo activo' : 'Modificar activo' }}</h3>
-    <form [formGroup]="form" (ngSubmit)="guardar()" class="edicion">
-      <fieldset [disabled]="ocupado()"><div class="campos">
-        <label>Código <input formControlName="codigo" maxlength="15" [readOnly]="modo() === 'editar'" required /></label>
-        <label>Descripción <input formControlName="descripcion" maxlength="150" required /></label>
-        <div class="catalogo">
-          <label for="oficina-activo">Oficina</label>
-          <select id="oficina-activo" formControlName="oficinaId"><option [ngValue]="0" disabled>Selecciona una oficina</option>@for (o of oficinas(); track o.id) { <option [ngValue]="o.id">{{ o.nombre }}</option> }</select>
-          <div class="acciones-catalogo">
-            <button type="button" class="secundario" (click)="abrirCatalogo('oficinas', 'nuevo')" [disabled]="!!catalogo()">+ Añadir oficina</button>
-            <button type="button" class="secundario" (click)="abrirCatalogo('oficinas', 'editar')" [disabled]="!!catalogo() || !form.controls.oficinaId.value">Modificar oficina</button>
-            <button type="button" class="secundario" (click)="abrirCatalogo('oficinas', 'eliminar')" [disabled]="!!catalogo() || !form.controls.oficinaId.value">Eliminar oficina</button>
+<section class="ventana" aria-label="Administración de activos fijos" [attr.inert]="panel() ? '' : null">
+  <div class="barra-titulo">ADMINISTRACIÓN DE ACTIVOS FIJOS</div>
+  <div class="area-trabajo">
+    <div class="ficha">
+      <header class="banda"><div>UNIDAD: {{ form.controls.unidad.value || '1' }}<br>Examen final SIS-414</div><h2>ACTIVOS FIJOS</h2></header>
+      @if (error()) { <p class="aviso error" role="alert">{{ error() }}</p> }
+      @if (mensaje()) { <p class="aviso exito" role="status">{{ mensaje() }}</p> }
+      @if (!seleccionado() && modo() === 'ver' && !ocupado()) { <p class="aviso">No hay activos registrados. Pulsa Nuevo para comenzar.</p> }
+      <form id="ficha-activo" [formGroup]="form" (ngSubmit)="guardar()">
+        <fieldset [disabled]="modo() === 'ver' || ocupado()">
+          <div class="marco cabecera-campos">
+            <div class="identificacion">
+              <label for="codigo-activo">CÓDIGO:</label><input id="codigo-activo" formControlName="codigo" maxlength="15" [readOnly]="modo() !== 'nuevo'" required>
+              <label for="codigo-adicional">CÓDIGO ADI:</label><input id="codigo-adicional" formControlName="codigoAdicional" maxlength="15">
+            </div>
+            <label class="fecha-alta">INCORPORACIÓN:<span class="subetiqueta">Fecha de adquisición</span><input aria-label="Fecha de adquisición" type="date" formControlName="fechaIncorporacion" required></label>
+            <label class="indice-ufv">ÍNDICE UFV:<input aria-label="Índice UFV inicial" type="number" formControlName="indiceUfvInicial" min="0.00001" step="0.00001" placeholder="Sin registrar"></label>
           </div>
-        </div>
-        <div class="catalogo">
-          <label for="responsable-activo">Responsable</label>
-          <select id="responsable-activo" formControlName="responsableId"><option [ngValue]="0" disabled>Selecciona un responsable</option>@for (r of responsables(); track r.id) { <option [ngValue]="r.id">{{ r.nombre }}</option> }</select>
-          <div class="acciones-catalogo">
-            <button type="button" class="secundario" (click)="abrirCatalogo('responsables', 'nuevo')" [disabled]="!!catalogo()">+ Añadir responsable</button>
-            <button type="button" class="secundario" (click)="abrirCatalogo('responsables', 'editar')" [disabled]="!!catalogo() || !form.controls.responsableId.value">Modificar responsable</button>
-            <button type="button" class="secundario" (click)="abrirCatalogo('responsables', 'eliminar')" [disabled]="!!catalogo() || !form.controls.responsableId.value">Eliminar responsable</button>
+          <div class="marco datos-principales">
+            <label class="fila descripcion">DESCRIPCIÓN:<input formControlName="descripcion" maxlength="150" required></label>
+            <div class="dos-columnas">
+              <div class="columna">
+                <label class="fila">GRUPO:<select formControlName="grupo" (change)="cambiarGrupo()"><option value="" disabled>Selecciona un grupo</option>@for (g of grupos(); track g.codigo) { <option [value]="g.nombre">{{ g.nombre }}</option> }</select></label>
+                <label class="fila">AUXILIAR:<input formControlName="auxiliar" list="auxiliares-activo" maxlength="50" required></label>
+                <datalist id="auxiliares-activo">@for (auxiliar of auxiliares(); track auxiliar) { <option [value]="auxiliar"></option> }</datalist>
+                <div class="fila"><label for="oficina-activo">OFICINA:</label><div class="selector-catalogo"><select id="oficina-activo" formControlName="oficinaId"><option [ngValue]="0" disabled>Selecciona una oficina</option>@for (o of oficinas(); track o.id) { <option [ngValue]="o.id">{{ o.nombre }}</option> }</select><button type="button" title="Administrar oficinas" aria-label="Administrar oficinas" (click)="abrirPanel('oficinas')">…</button></div></div>
+                <div class="fila"><label for="responsable-activo">RESPONSABLE:</label><div class="selector-catalogo"><select id="responsable-activo" formControlName="responsableId"><option [ngValue]="0" disabled>Selecciona un responsable</option>@for (r of responsables(); track r.id) { <option [ngValue]="r.id">{{ r.nombre }}</option> }</select><button type="button" title="Administrar responsables" aria-label="Administrar responsables" (click)="abrirPanel('responsables')">…</button></div></div>
+                <label class="fila">ESTADO ACTIVO:<select formControlName="estadoActivo"><option>Bueno</option><option>Regular</option><option>Malo</option></select></label>
+                <label class="fila observaciones">OBSERVACIONES:<textarea formControlName="observaciones" maxlength="4000" rows="3"></textarea></label>
+              </div>
+              <div class="columna derecha">
+                <div class="opciones-grupo"><label><input type="checkbox" [checked]="form.controls.depreciar.value" disabled> DEPRECIAR</label><label><input type="checkbox" [checked]="form.controls.actualizar.value" disabled> ACTUALIZAR</label></div>
+                <strong class="estado" [class.aprobado]="form.controls.estadoRegistro.value === 'APROBADO'">{{ seleccionado() || modo() !== 'ver' ? form.controls.estadoRegistro.value : 'SIN REGISTRO' }}</strong>
+                <label class="fila">CARGO:<input [value]="cargo()" readonly aria-label="Cargo del responsable"></label>
+                <label class="fila">RUBE:<input formControlName="rube" maxlength="15"></label>
+                <label class="fila">ORG. FINANCIADOR:<input formControlName="organismoFinanciador" maxlength="10"></label>
+                <label class="fila">NRO. CONVENIO:<input formControlName="numeroConvenio" maxlength="10"></label>
+              </div>
+            </div>
+            <div class="valores-iniciales">
+              <label>COSTO INICIAL<input type="number" formControlName="costoInicial" min="0" step="0.01" required></label>
+              <label>DEP. ACU. INICIAL<input aria-label="Depreciación acumulada inicial" type="number" formControlName="depreciacionInicial" min="0" step="0.01" required></label>
+              <label>FACTOR ACTUAL<output>{{ importe(valoracion()?.factorActual, 6) }}</output></label>
+              <label class="valor-actual">VALOR ACTUAL<output>{{ importe(valoracion()?.valorActual) }}</output></label>
+            </div>
           </div>
-        </div>
-        @if (catalogo(); as tipo) {
-          <div class="editor-catalogo ancho" [formGroup]="formCatalogo" role="group" aria-labelledby="titulo-catalogo">
-            <h4 id="titulo-catalogo">{{ accionCatalogo() === 'nuevo' ? 'Añadir' : accionCatalogo() === 'editar' ? 'Modificar' : 'Eliminar' }} {{ tipo === 'oficinas' ? 'oficina' : 'responsable' }}</h4>
-            @if (errorCatalogo()) { <p role="alert">{{ errorCatalogo() }}</p> }
-            @if (accionCatalogo() === 'eliminar') {
-              <p>¿Eliminar <strong>{{ registroCatalogo()?.nombre }}</strong>? Solo se puede eliminar si no tiene activos asignados.</p>
-              <div class="acciones"><button type="button" class="peligro" (click)="eliminarCatalogo()">Sí, eliminar {{ tipo === 'oficinas' ? 'oficina' : 'responsable' }}</button>
-                <button type="button" class="secundario" (click)="cerrarCatalogo()">Cancelar {{ tipo === 'oficinas' ? 'oficina' : 'responsable' }}</button></div>
-            } @else {
-              @if (accionCatalogo() === 'editar') { <p class="nota">El cambio de nombre se verá en todos los activos que tengan esta asignación.</p> }
-              <div class="campos"><label>{{ tipo === 'oficinas' ? 'Nombre de la oficina' : 'Nombre del responsable' }} <input formControlName="nombre" [maxlength]="tipo === 'oficinas' ? 65 : 35" autocomplete="off" /></label>
-                @if (tipo === 'responsables') { <label>Cargo del responsable <input formControlName="cargo" maxlength="35" placeholder="Ej.: Docente" /></label> }</div>
-              <div class="acciones"><button type="button" (click)="guardarCatalogo()">{{ ocupado() ? 'Guardando...' : tipo === 'oficinas' ? 'Guardar oficina' : 'Guardar responsable' }}</button>
-                <button type="button" class="secundario" (click)="cerrarCatalogo()">Cancelar {{ tipo === 'oficinas' ? 'oficina' : 'responsable' }}</button></div>
-            }
+          <div class="marco depreciacion">
+            <div>
+              <p class="vida-aviso">{{ valoracion()?.vidaUtilAgotada ? 'ESTE ACTIVO CUMPLIÓ SU VIDA ÚTIL' : 'VIDA ÚTIL Y DEPRECIACIÓN' }}</p>
+              <div class="valores-depreciacion">
+                <label>VIDA<input aria-label="Vida útil (años)" type="number" formControlName="vidaUtil" min="0.01" max="9999.99" step="0.01" required></label><span>Años</span>
+                <label>DÍAS<output>{{ valoracion()?.diasUso ?? '—' }}</output></label>
+                <label>% DEPRECIA.<output>{{ importe(valoracion()?.porcentajeDepreciacion) }}</output></label>
+                <label>DEP. GESTIÓN<output>{{ importe(valoracion()?.depreciacionGestion) }}</output></label>
+              </div>
+            </div>
+            <div class="totales"><label>DEP. ACUMULADA<output>{{ importe(valoracion()?.depreciacionAcumulada) }}</output></label><label>VALOR NETO<output>{{ importe(valoracion()?.valorNeto) }}</output></label></div>
           </div>
-        }
-        <label>Fecha de incorporación <input type="date" formControlName="fechaIncorporacion" required /></label>
-        <label>Costo inicial (Bs) <input type="number" min="0" step="0.01" formControlName="costoInicial" required /></label>
-        <label>Grupo contable <select formControlName="grupo" (change)="cambiarGrupo()">@for (g of grupos(); track g.codigo) { <option [value]="g.nombre">{{ g.nombre }}</option> }</select></label>
-        <label>Estado del activo <select formControlName="estadoActivo"><option>Bueno</option><option>Regular</option><option>Malo</option></select></label>
-        <label>Vida útil (años) <input type="number" min="0.01" max="9999.99" step="0.01" formControlName="vidaUtil" required /></label>
+        </fieldset>
+      </form>
+      <div class="marco calculos">
+        <label>CALCULADOS A:<input aria-label="Fecha de cálculo" type="date" [formControl]="fechaCalculo" (change)="calcular()" [attr.disabled]="modo() !== 'ver' ? '' : null"></label>
+        <label>UFV:<input aria-label="UFV a la fecha de cálculo" type="number" [formControl]="ufvActual" min="0.00001" step="0.00001" placeholder="Sin registrar" (change)="calcular()" [attr.disabled]="modo() !== 'ver' ? '' : null"></label>
+        <button type="button" class="boton-pie" (click)="calcular(true)" [disabled]="ocupado() || modo() !== 'ver' || !seleccionado()">Hoy</button>
       </div>
-      <details><summary>Otros datos (opcional)</summary><div class="campos">
-        <label>Tipo de activo (auxiliar) <input formControlName="auxiliar" maxlength="50" placeholder="PROYECTOR" /></label>
-        <label>Código adicional <input formControlName="codigoAdicional" maxlength="15" /></label>
-        <label>Depreciación inicial (Bs) <input type="number" min="0" step="0.01" formControlName="depreciacionInicial" /></label>
-        <label>RUBE <input formControlName="rube" maxlength="15" /></label>
-        <label>Organismo financiador <input formControlName="organismoFinanciador" maxlength="10" /></label>
-        <label>Número de convenio <input formControlName="numeroConvenio" maxlength="10" /></label>
-        <label class="ancho">Observaciones <textarea formControlName="observaciones" maxlength="4000" rows="3"></textarea></label>
-      </div><p>Depreciar: {{ form.controls.depreciar.value ? 'Sí' : 'No' }} · Actualizar: {{ form.controls.actualizar.value ? 'Sí' : 'No' }}. Opciones del grupo contable.</p></details>
-      <p class="nota">El registro se guarda en estado ELABORADO.</p>
-      <div class="acciones"><button type="submit" [disabled]="!!catalogo()">{{ ocupado() ? 'Guardando...' : 'Guardar' }}</button><button type="button" class="secundario" (click)="cancelar()">Cancelar</button></div>
-      </fieldset>
-    </form>
-  }
+      @if (calculando()) { <p class="nota" role="status">Calculando valores…</p> }
+      @if (errorValoracion()) { <p class="nota" role="status">{{ errorValoracion() }}</p> }
+      @if (modo() === 'ver' && valoracion()?.advertencia) { <p class="nota" [title]="valoracion()?.advertencia ?? ''">{{ valoracion()?.factorActual == null ? 'Completa el índice UFV de incorporación y la UFV de la fecha de cálculo para obtener los valores.' : 'Valoración referencial por depreciación lineal.' }}</p> }
+      <footer class="marco navegacion">
+        <div class="flechas">
+          <button type="button" class="boton-pie" (click)="navegar(0)" [disabled]="ocupado() || modo() !== 'ver' || indice() <= 0">Primero</button>
+          <button type="button" class="boton-pie" (click)="navegar(indice() - 1)" [disabled]="ocupado() || modo() !== 'ver' || indice() <= 0">Anterior</button>
+          <button type="button" class="boton-pie" (click)="navegar(indice() + 1)" [disabled]="ocupado() || modo() !== 'ver' || indice() < 0 || indice() >= activos().length - 1">Siguiente</button>
+          <button type="button" class="boton-pie" (click)="navegar(activos().length - 1)" [disabled]="ocupado() || modo() !== 'ver' || indice() < 0 || indice() >= activos().length - 1">Último</button>
+        </div>
+        <button type="button" class="aprobar" (click)="abrirPanel('aprobar')" [disabled]="ocupado() || modo() !== 'ver' || seleccionado()?.estadoRegistro !== 'ELABORADO'">Aprobar</button>
+      </footer>
+    </div>
+    <aside class="barra-acciones" aria-label="Acciones del activo">
+      <button type="button" (click)="nuevo()" [disabled]="ocupado() || modo() !== 'ver' || !grupos().length"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z M14 3v5h4"/></svg>Nuevo</button>
+      @if (modo() === 'ver') { <button type="button" (click)="modificar()" [disabled]="ocupado() || seleccionado()?.estadoRegistro !== 'ELABORADO'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18H6z M10 17l1-4 8-8 3 3-8 8z"/></svg>Modificar</button> }
+      @else { <button type="submit" form="ficha-activo" class="guardar" [disabled]="ocupado()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h15l2 3v15H3V3z M7 3v7h10V3 M7 21v-7h10v7"/></svg>Guardar</button> }
+      <button type="button" (click)="nuevo(true)" [disabled]="ocupado() || modo() !== 'ver' || !seleccionado()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7h12v14H8z M16 7V3H4v14h4"/></svg>Duplicar</button>
+      <button type="button" (click)="abrirPanel('transferir')" [disabled]="ocupado() || modo() !== 'ver' || !seleccionado()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h17l-4-4 M21 7l-5 5 M21 17H4l4 4 M3 17l5-5"/></svg>Transferir</button>
+      <button type="button" (click)="abrirPanel('buscar')" [disabled]="ocupado() || modo() !== 'ver'"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg>Buscar</button>
+      <button type="button" (click)="abrirPanel('eliminar')" [disabled]="ocupado() || modo() !== 'ver' || seleccionado()?.estadoRegistro !== 'ELABORADO'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18 M8 6V3h8v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7"/></svg>Eliminar</button>
+      <button type="button" (click)="cancelar()" [disabled]="ocupado() || modo() === 'ver'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12 M18 6 6 18"/></svg>Cancelar</button>
+      <button type="button" class="salir" (click)="salir()" [disabled]="ocupado()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H4v16h10 M10 12h12l-4-4 M22 12l-4 4"/></svg>Salir</button>
+    </aside>
+  </div>
+  <div class="estado-inferior"><span>{{ ocupado() ? 'Procesando…' : modo() === 'ver' ? 'Consulta de activos' : modo() === 'nuevo' ? 'Nuevo registro' : 'Modificando registro' }}</span><span>Registro {{ indice() + 1 }} / {{ activos().length }}</span></div>
 </section>
+
+@if (panel(); as vista) {
+  <div class="velo">
+    <section class="dialogo" [class.estrecho]="vista === 'transferir' || vista === 'aprobar' || vista === 'eliminar' || vista === 'salir'" role="dialog" aria-modal="true" aria-labelledby="titulo-panel" tabindex="-1" (keydown.escape)="cerrarPanel()">
+      <header class="barra-titulo"><h3 id="titulo-panel">{{ vista === 'buscar' ? 'Selección de criterio de búsqueda' : vista === 'grupos' ? 'Grupos contables y auxiliares' : vista === 'oficinas' || vista === 'responsables' ? 'Oficinas y responsables' : vista === 'transferir' ? 'Transferir activo' : vista === 'aprobar' ? 'Aprobar activo' : vista === 'eliminar' ? 'Eliminar activo' : 'Salir de activos fijos' }}</h3><button type="button" aria-label="Cerrar ventana" (click)="cerrarPanel()" [disabled]="ocupado()">×</button></header>
+      <div class="contenido-dialogo">
+        @if (error()) { <p class="aviso error" role="alert">{{ error() }}</p> }
+        @if (vista === 'buscar') {
+          <form [formGroup]="filtros" (ngSubmit)="actualizar()" class="busqueda">
+            <h4>SELECCIÓN DE CRITERIO DE BÚSQUEDA</h4>
+            <div class="criterios"><label>Grupo contable<select formControlName="grupo"><option value="">Todos</option>@for (g of grupos(); track g.codigo) { <option [value]="g.nombre">{{ g.nombre }}</option> }</select></label><label>Oficina<select formControlName="oficinaId"><option [ngValue]="0">Todas</option>@for (o of oficinas(); track o.id) { <option [ngValue]="o.id">{{ o.nombre }}</option> }</select></label><label>Responsable<select formControlName="responsableId"><option [ngValue]="0">Todos</option>@for (r of responsables(); track r.id) { <option [ngValue]="r.id">{{ r.nombre }}</option> }</select></label><label>Código<input formControlName="codigo" maxlength="15"></label></div>
+            <div class="criterios"><label>Auxiliar<select formControlName="auxiliar"><option value="">Todos</option>@for (auxiliar of auxiliares(); track auxiliar) { <option [value]="auxiliar">{{ auxiliar }}</option> }</select></label><label>Costo inicial<input type="number" min="0" step="0.01" formControlName="costo"></label><label>Estado registro<select formControlName="estado"><option value="">Todos</option><option>ELABORADO</option><option>APROBADO</option></select></label></div>
+            <div class="acciones-dialogo"><button type="button" (click)="filtros.reset()">Limpiar</button><button type="submit" [disabled]="ocupado()">Buscar</button></div>
+          </form>
+          <h4>REGISTROS ENCONTRADOS ({{ resultados().length }})</h4>
+          <div class="tabla"><table><thead><tr><th>Código</th><th>Descripción</th><th>Oficina</th><th>Responsable</th><th>Costo</th><th>Estado</th></tr></thead><tbody>@for (a of resultados(); track a.codigo) { <tr [class.elegido]="elegido() === a.codigo"><td><button type="button" class="elegir" (click)="elegido.set(a.codigo)" (dblclick)="elegido.set(a.codigo); aceptarBusqueda()" [attr.aria-label]="'Seleccionar ' + a.codigo">{{ a.codigo }}</button></td><td>{{ a.descripcion }}</td><td>{{ a.oficina }}</td><td>{{ a.responsable }}</td><td class="numero">{{ importe(a.costoInicial) }}</td><td>{{ a.estadoRegistro }}</td></tr> } @empty { <tr><td colspan="6">No hay activos con estos criterios.</td></tr> }</tbody></table></div>
+          <div class="acciones-dialogo"><button type="button" class="boton-pie" (click)="aceptarBusqueda()" [disabled]="ocupado() || !elegido()">Aceptar</button><button type="button" class="boton-pie" (click)="cerrarPanel()" [disabled]="ocupado()">Salir</button></div>
+        }
+        @if (vista === 'transferir') {
+          <p>Activo: <strong>{{ seleccionado()?.codigo }} · {{ seleccionado()?.descripcion }}</strong></p>
+          <form [formGroup]="formTransferencia" (ngSubmit)="confirmarAccion()"><div class="campos-modal"><label>Oficina de destino<select formControlName="oficinaId"><option [ngValue]="0" disabled>Selecciona una oficina</option>@for (o of oficinas(); track o.id) { <option [ngValue]="o.id">{{ o.nombre }}</option> }</select></label><label>Responsable de destino<select formControlName="responsableId"><option [ngValue]="0" disabled>Selecciona un responsable</option>@for (r of responsables(); track r.id) { <option [ngValue]="r.id">{{ r.nombre }}</option> }</select></label></div><div class="acciones-dialogo"><button type="submit" class="boton-pie" [disabled]="ocupado() || formTransferencia.invalid">Guardar transferencia</button><button type="button" (click)="cerrarPanel()" [disabled]="ocupado()">Cancelar</button></div></form>
+        }
+        @if (vista === 'aprobar' || vista === 'eliminar') {
+          <p>¿{{ vista === 'aprobar' ? 'Aprobar' : 'Eliminar' }} el activo <strong>{{ seleccionado()?.codigo }}</strong>?</p>
+          <p>{{ vista === 'aprobar' ? 'El registro quedará APROBADO. Podrás consultarlo y transferirlo, pero ya no modificarlo ni eliminarlo.' : 'El activo se eliminará del examen final.' }}</p>
+          <div class="acciones-dialogo"><button type="button" class="boton-pie" (click)="confirmarAccion()" [disabled]="ocupado()">{{ vista === 'aprobar' ? 'Confirmar aprobación' : 'Sí, eliminar' }}</button><button type="button" (click)="cerrarPanel()" [disabled]="ocupado()">Cancelar</button></div>
+        }
+        @if (vista === 'salir') { <p>Hay cambios sin guardar. ¿Quieres salir y descartarlos?</p><div class="acciones-dialogo"><button type="button" (click)="salir(true)">Salir sin guardar</button><button type="button" (click)="cerrarPanel()">Continuar editando</button></div> }
+        @if (vista === 'oficinas' || vista === 'responsables') {
+          <div class="pestanas"><button type="button" [class.activa]="vista === 'oficinas'" (click)="abrirPanel('oficinas')" [disabled]="ocupado()">Oficinas</button><button type="button" [class.activa]="vista === 'responsables'" (click)="abrirPanel('responsables')" [disabled]="ocupado()">Responsables</button><button type="button" (click)="editarCatalogo('nuevo')" [disabled]="ocupado()">+ Nuevo</button></div>
+          @if (errorCatalogo()) { <p class="aviso error" role="alert">{{ errorCatalogo() }}</p> }
+          @if (accionCatalogo(); as accion) {
+            <form [formGroup]="formCatalogo" (ngSubmit)="guardarCatalogo()" class="editor-catalogo"><h4>{{ accion === 'nuevo' ? 'NUEVO REGISTRO' : accion === 'editar' ? 'MODIFICAR REGISTRO' : 'ELIMINAR REGISTRO' }}</h4>
+              @if (accion === 'eliminar') { <p>¿Eliminar <strong>{{ registroCatalogo()?.nombre }}</strong>? Debe estar libre de activos asignados.</p> }
+              @else { <div class="campos-modal"><label>Nombre<input formControlName="nombre" [maxlength]="vista === 'oficinas' ? 65 : 35" required></label>@if (vista === 'responsables') { <label>Cargo<input formControlName="cargo" maxlength="35" required></label> }</div> }
+              <div class="acciones-dialogo"><button type="submit" class="boton-pie" [disabled]="ocupado()">{{ accion === 'eliminar' ? 'Sí, eliminar' : 'Guardar' }}</button><button type="button" (click)="cancelarCatalogo()" [disabled]="ocupado()">Cancelar</button></div>
+            </form>
+          } @else {
+            <div class="tabla"><table><thead><tr><th>Código</th><th>Nombre</th>@if (vista === 'responsables') { <th>Cargo</th> }<th>Acciones</th></tr></thead><tbody>@for (r of registrosCatalogo(); track r.id) { <tr><td>{{ r.id }}</td><td>{{ r.nombre }}</td>@if (vista === 'responsables') { <td>{{ cargoRegistro(r) }}</td> }<td class="acciones-fila"><button type="button" (click)="editarCatalogo('editar', r)" [disabled]="ocupado()">Modificar</button><button type="button" (click)="editarCatalogo('eliminar', r)" [disabled]="ocupado()">Eliminar</button></td></tr> } @empty { <tr><td colspan="4">No hay registros.</td></tr> }</tbody></table></div>
+          }
+          <div class="acciones-dialogo"><button type="button" class="boton-pie" (click)="cerrarPanel()" [disabled]="ocupado()">Salir</button></div>
+        }
+        @if (vista === 'grupos') {
+          <h4>GRUPOS CONTABLES</h4><div class="tabla grupos"><table><thead><tr><th>Código</th><th>Grupo contable</th><th>Depreciar</th><th>Actualizar</th></tr></thead><tbody>@for (g of grupos(); track g.codigo) { <tr><td>{{ g.codigo }}</td><td>{{ g.nombre }}</td><td>{{ g.depreciar ? 'Sí' : 'No' }}</td><td>{{ g.actualizar ? 'Sí' : 'No' }}</td></tr> }</tbody></table></div>
+          <h4>AUXILIARES REGISTRADOS EN ACTIVOS</h4><div class="auxiliares">@for (auxiliar of auxiliares(); track auxiliar) { <span>{{ auxiliar }}</span> } @empty { <span>No hay auxiliares registrados.</span> }</div><div class="acciones-dialogo"><button type="button" class="boton-pie" (click)="cerrarPanel()">Salir</button></div>
+        }
+      </div>
+    </section>
+  </div>
+}

@@ -36,6 +36,8 @@
           type="button"
           class="menu-btn"
           [class.active]="active() === item.label"
+          [disabled]="item.disabled"
+          [attr.title]="item.disabled ? 'No disponible' : null"
           [attr.aria-current]="active() === item.label ? 'page' : null"
           (click)="select(item)"
         >
