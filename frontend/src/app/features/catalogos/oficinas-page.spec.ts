@@ -81,6 +81,14 @@ describe('Catálogo de oficinas y responsables', () => {
     expect(el.querySelector('tbody .seleccionado')!.textContent).toContain('Clara');
   });
 
+  it('abre una oficina nueva sin responsables y recupera la selección al deshacer', () => {
+    boton('Nueva oficina');
+    expect(el.querySelector('tbody')!.textContent).toContain('Sin responsables registrados.');
+    boton('Deshacer');
+    expect(el.querySelector('tbody .seleccionado')!.textContent).toContain('Ana');
+    http.expectNone(req => req.method !== 'GET');
+  });
+
   it('deshacer una modificación conserva los datos originales en la grilla', () => {
     boton('Modificar responsable');
     escribir('Nombre del responsable', 'Nombre no guardado');

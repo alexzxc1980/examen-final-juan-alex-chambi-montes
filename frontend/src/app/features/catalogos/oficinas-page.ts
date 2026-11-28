@@ -46,7 +46,7 @@ export class OficinasPage implements OnInit {
   protected readonly oficina = computed(() => this.oficinas().find(o => o.id === this.oficinaId()));
   protected readonly sinOficina = computed(() => this.personas().some(p => p.oficinaId == null));
   protected readonly filas = computed(() =>
-    this.personas().filter(p => (p.oficinaId ?? null) === this.oficinaId())
+    this.edicion() === 'nuevaOficina' ? [] : this.personas().filter(p => (p.oficinaId ?? null) === this.oficinaId())
   );
   protected readonly indice = computed(() => this.filas().findIndex(p => p.id === this.responsableId()));
   protected readonly responsable = computed(() => this.filas()[this.indice()]);
